@@ -18,16 +18,66 @@ enum UserRole {
   ADMIN
 }
 
-/// A person who can sign in. Authentication fields (password hash,
-/// sessions) arrive with the authentication milestone.
+/// What a single-use emailed link is for.
+enum AuthTokenType {
+  EMAIL_VERIFICATION
+  PASSWORD_RESET
+}
+
+/// A person who can sign in.
 model User {
-  id        String   @id @default(uuid()) @db.Uuid
-  /// Stored lower-cased; uniqueness is enforced by the database.
-  email     String   @unique @db.VarChar(320)
-  name      String?  @db.VarChar(120)
-  role      UserRole @default(CUSTOMER)
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id              String    @id @default(uuid()) @db.Uuid
+  /// Lower case only: normalised by the API and enforced by the
+  /// users_email_lowercase check constraint (added by hand in the migration,
+  /// because Prisma schemas cannot express check constraints).
+  email           String    @unique @db.VarChar(320)
+  name            String?   @db.VarChar(120)
+  role            UserRole  @default(CUSTOMER)
+  /// Argon2id hash in PHC string format. Never return or log it.
+  passwordHash    String?   @map("password_hash") @db.VarChar(255)
+  /// Null until the person proves they own the email address.
+  emailVerifiedAt DateTime? @map("email_verified_at") @db.Timestamptz(3)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  sessions   Session[]
+  authTokens AuthToken[]
 
   @@map("users")
+}
+
+/// A signed-in browser. Deleting the row signs it out immediately.
+model Session {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  /// SHA-256 of the session token, as hex. The token itself is never stored.
+  tokenHash  String   @unique @map("token_hash") @db.Char(64)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// Drives the idle limit.
+  lastUsedAt DateTime @default(now()) @map("last_used_at") @db.Timestamptz(3)
+  /// Maximum lifetime, fixed at sign-in.
+  expiresAt  DateTime @map("expires_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+/// A single-use emailed link. The row is deleted when the link is used.
+model AuthToken {
+  id        String        @id @default(uuid()) @db.Uuid
+  userId    String        @map("user_id") @db.Uuid
+  type      AuthTokenType
+  /// SHA-256 of the token in the link, as hex. The token itself is never stored.
+  tokenHash String        @unique @map("token_hash") @db.Char(64)
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt DateTime      @map("expires_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
+  @@index([expiresAt])
+  @@map("auth_tokens")
 }
