@@ -12,6 +12,8 @@ export interface ErrorResponseBody {
   statusCode: number;
   error: string;
   message: string | string[];
+  /** Machine-readable reason, one of API_ERROR_CODES in @vmp/shared. */
+  code?: string;
   path: string;
   requestId?: string;
   timestamp: string;
@@ -50,11 +52,12 @@ export class AllExceptionsFilter implements ExceptionFilter {
       return;
     }
 
-    const { error, message } = describe(exception, status);
+    const { error, message, code, retryAfterSeconds } = describe(exception, status);
 
     if (status >= 500) {
       this.logger.error(
-        { err: exception, path: request.originalUrl ?? request.url },
+        // Without the query string, which can carry secrets.
+        { err: exception, path: (request.originalUrl ?? request.url)?.split('?')[0] },
         'Unhandled exception',
       );
     }
@@ -63,6 +66,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       statusCode: status,
       error,
       message,
+      ...(code === undefined ? {} : { code }),
       path: request.originalUrl ?? request.url ?? '',
       timestamp: new Date().toISOString(),
     };
@@ -70,6 +74,9 @@ export class AllExceptionsFilter implements ExceptionFilter {
       body.requestId = String(request.id);
     }
 
+    if (retryAfterSeconds !== undefined) {
+      httpAdapter.setHeader(response, 'Retry-After', String(retryAfterSeconds));
+    }
     httpAdapter.reply(response, body, status);
   }
 }
@@ -84,10 +91,14 @@ function isHealthCheckResult(payload: unknown): boolean {
   );
 }
 
-function describe(
-  exception: unknown,
-  status: number,
-): { error: string; message: string | string[] } {
+interface ErrorDetails {
+  error: string;
+  message: string | string[];
+  code?: string;
+  retryAfterSeconds?: number;
+}
+
+function describe(exception: unknown, status: number): ErrorDetails {
   const fallbackError = statusText(status);
 
   if (!(exception instanceof HttpException)) {
@@ -99,13 +110,20 @@ function describe(
     return { error: fallbackError, message: payload };
   }
 
-  const record = payload as { error?: unknown; message?: unknown };
+  const record = payload as Record<string, unknown>;
   const message =
     typeof record.message === 'string' || Array.isArray(record.message)
       ? (record.message as string | string[])
       : exception.message;
   const error = typeof record.error === 'string' ? record.error : fallbackError;
-  return { error, message };
+  return {
+    error,
+    message,
+    ...(typeof record.code === 'string' ? { code: record.code } : {}),
+    ...(typeof record.retryAfterSeconds === 'number'
+      ? { retryAfterSeconds: record.retryAfterSeconds }
+      : {}),
+  };
 }
 
 function statusText(status: number): string {

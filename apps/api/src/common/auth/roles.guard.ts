@@ -6,18 +6,14 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import { API_ERROR_CODES } from '@vmp/shared';
 import type { RequestWithUser } from './authenticated-user.js';
 import { Roles } from './roles.decorator.js';
 
 /**
- * Global authorization guard.
- *
- * - Routes without `@Roles` are unaffected.
- * - Routes with `@Roles` need an authenticated user (401 otherwise) whose
- *   role is in the list (403 otherwise).
- *
- * Until authentication exists no request has a user, so every
- * `@Roles`-protected route is denied: the safe default.
+ * Global role check, after AuthGuard. Routes with `@Roles` need a user (401
+ * otherwise) whose role is in the list (403 otherwise). Routes without it are
+ * open to every signed-in user, because AuthGuard already required one.
  */
 @Injectable()
 export class RolesGuard implements CanActivate {
@@ -34,10 +30,16 @@ export class RolesGuard implements CanActivate {
 
     const { user } = context.switchToHttp().getRequest<RequestWithUser>();
     if (!user) {
-      throw new UnauthorizedException('Authentication required');
+      throw new UnauthorizedException({
+        message: 'Authentication required',
+        code: API_ERROR_CODES.unauthenticated,
+      });
     }
     if (!required.includes(user.role)) {
-      throw new ForbiddenException('Insufficient role');
+      throw new ForbiddenException({
+        message: 'Insufficient role',
+        code: API_ERROR_CODES.forbidden,
+      });
     }
     return true;
   }

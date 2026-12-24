@@ -1,14 +1,12 @@
-import type { UserRole } from '@vmp/shared';
+import type { CurrentUser } from '@vmp/shared';
 
-/**
- * The identity the authentication layer will attach to `request.user`.
- * Authentication is not implemented yet, so nothing sets it today.
- */
-export interface AuthenticatedUser {
-  id: string;
-  role: UserRole;
+/** The signed-in user, set on `request.user` by AuthGuard. */
+export interface AuthenticatedUser extends CurrentUser {
+  sessionId: string;
+  sessionExpiresAt: Date;
 }
 
 export interface RequestWithUser {
+  headers: { authorization?: string | undefined };
   user?: AuthenticatedUser;
 }

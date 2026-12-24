@@ -4,6 +4,17 @@ import type { UserRole } from '@vmp/shared';
 import type { AuthenticatedUser } from './authenticated-user.js';
 import { RolesGuard } from './roles.guard.js';
 
+function userWith(role: UserRole): AuthenticatedUser {
+  return {
+    id: 'u1',
+    email: 'user@example.test',
+    name: null,
+    role,
+    sessionId: 's1',
+    sessionExpiresAt: new Date(),
+  };
+}
+
 function contextFor(user: AuthenticatedUser | undefined): ExecutionContext {
   return {
     getHandler: () => () => undefined,
@@ -31,14 +42,12 @@ describe('RolesGuard', () => {
   });
 
   it('rejects users without a required role with 403', () => {
-    const customer: AuthenticatedUser = { id: 'u1', role: 'CUSTOMER' };
-    expect(() => guardRequiring(['ADMIN']).canActivate(contextFor(customer))).toThrow(
+    expect(() => guardRequiring(['ADMIN']).canActivate(contextFor(userWith('CUSTOMER')))).toThrow(
       ForbiddenException,
     );
   });
 
   it('allows users with a required role', () => {
-    const admin: AuthenticatedUser = { id: 'u2', role: 'ADMIN' };
-    expect(guardRequiring(['ADMIN']).canActivate(contextFor(admin))).toBe(true);
+    expect(guardRequiring(['ADMIN']).canActivate(contextFor(userWith('ADMIN')))).toBe(true);
   });
 });

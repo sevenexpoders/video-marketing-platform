@@ -3,7 +3,6 @@
  * apps/api/.env. The API connects through a local TCP proxy, so an outage can
  * be simulated without stopping the Redis service. Only reads from PostgreSQL.
  */
-import { type AddressInfo, connect, createServer, type Server, type Socket } from 'node:net';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { Queue, Worker } from 'bullmq';
@@ -12,43 +11,7 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { redisConnectionFromUrl } from '../src/queue/redis-connection.js';
 import { VideoQueueProducer } from '../src/queue/video-queue.producer.js';
-
-class RedisProxy {
-  private server: Server | undefined;
-  private readonly sockets = new Set<Socket>();
-  private port = 0;
-
-  constructor(private readonly target: URL) {}
-
-  async start(): Promise<number> {
-    const server = createServer((client) => {
-      const upstream = connect(Number(this.target.port || 6379), this.target.hostname);
-      for (const socket of [client, upstream]) {
-        this.sockets.add(socket);
-        socket.on('error', () => {});
-        socket.on('close', () => {
-          this.sockets.delete(socket);
-          client.destroy();
-          upstream.destroy();
-        });
-      }
-      client.pipe(upstream).pipe(client);
-    });
-    this.server = server;
-    await new Promise<void>((resolve) => server.listen(this.port, '127.0.0.1', resolve));
-    this.port = (server.address() as AddressInfo).port;
-    return this.port;
-  }
-
-  async stop(): Promise<void> {
-    const { server } = this;
-    if (!server) return;
-    this.server = undefined;
-    const closed = new Promise<void>((resolve) => server.close(() => resolve()));
-    for (const socket of this.sockets) socket.destroy();
-    await closed;
-  }
-}
+import { RedisProxy } from './support/redis-proxy.js';
 
 describe.runIf(process.env.INTEGRATION_TESTS === 'true')('Redis (integration)', () => {
   let app: INestApplication<App>;

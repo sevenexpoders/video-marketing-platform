@@ -2,6 +2,7 @@ import {
   type ArgumentsHost,
   BadRequestException,
   ForbiddenException,
+  HttpException,
   ServiceUnavailableException,
   Logger,
 } from '@nestjs/common';
@@ -10,7 +11,8 @@ import { AllExceptionsFilter, type ErrorResponseBody } from './all-exceptions.fi
 
 function setup() {
   const reply = vi.fn();
-  const adapterHost = { httpAdapter: { reply } } as unknown as HttpAdapterHost;
+  const setHeader = vi.fn();
+  const adapterHost = { httpAdapter: { reply, setHeader } } as unknown as HttpAdapterHost;
   const filter = new AllExceptionsFilter(adapterHost);
   const host = {
     switchToHttp: () => ({
@@ -19,7 +21,7 @@ function setup() {
     }),
   } as unknown as ArgumentsHost;
   const body = (): ErrorResponseBody => reply.mock.calls[0]?.[1] as ErrorResponseBody;
-  return { filter, host, reply, body };
+  return { filter, host, reply, setHeader, body };
 }
 
 describe('AllExceptionsFilter', () => {
@@ -45,6 +47,15 @@ describe('AllExceptionsFilter', () => {
       path: '/api/things',
       requestId: 'req-1',
     });
+  });
+
+  it('passes the error code and retry delay on', () => {
+    const { filter, host, setHeader, body } = setup();
+    const payload = { message: 'Slow down', code: 'RATE_LIMITED', retryAfterSeconds: 90 };
+    filter.catch(new HttpException(payload, 429), host);
+
+    expect(body()).toMatchObject({ statusCode: 429, message: 'Slow down', code: 'RATE_LIMITED' });
+    expect(setHeader).toHaveBeenCalledWith(expect.anything(), 'Retry-After', '90');
   });
 
   it('keeps validation message lists', () => {

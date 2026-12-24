@@ -11,9 +11,11 @@ async function bootstrap(): Promise<void> {
   app.useLogger(logger);
   configureApp(app);
 
-  const port = app.get<ConfigService<Env, true>>(ConfigService).get('PORT', { infer: true });
-  await app.listen(port);
-  logger.log(`API listening on port ${port}`, 'Bootstrap');
+  const config = app.get<ConfigService<Env, true>>(ConfigService);
+  const host = config.get('HOST', { infer: true });
+  const port = config.get('PORT', { infer: true });
+  await app.listen(port, host);
+  logger.log(`API listening on ${host}, port ${port}`, 'Bootstrap');
 }
 
 await bootstrap();

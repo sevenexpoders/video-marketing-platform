@@ -7,7 +7,7 @@ export default defineConfig({
   test: {
     globals: true,
     root: './',
-    include: ['test/integration.e2e-spec.ts', 'test/redis.integration-spec.ts'],
+    include: ['test/integration.e2e-spec.ts', 'test/*.integration-spec.ts'],
     env: { NODE_ENV: 'test', LOG_LEVEL: 'silent', INTEGRATION_TESTS: 'true' },
     testTimeout: 20_000,
     hookTimeout: 20_000,

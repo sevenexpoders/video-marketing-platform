@@ -10,7 +10,6 @@ interface ProxyDecisionInput {
   pathname: string;
   search: string;
   hasSessionCookie: boolean;
-  devPreview: boolean;
 }
 
 /**
@@ -20,6 +19,6 @@ interface ProxyDecisionInput {
  */
 export function signInRedirectFor(input: ProxyDecisionInput): string | null {
   if (!isProtectedPath(input.pathname)) return null;
-  if (input.hasSessionCookie || input.devPreview) return null;
+  if (input.hasSessionCookie) return null;
   return `/login?next=${encodeURIComponent(input.pathname + input.search)}`;
 }

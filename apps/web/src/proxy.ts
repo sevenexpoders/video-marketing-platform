@@ -8,13 +8,10 @@ import { signInRedirectFor } from '@/lib/auth/route-access';
  * the session and role on the server (requireRole).
  */
 export function proxy(request: NextRequest) {
-  const devPreview = process.env.NODE_ENV === 'development' && Boolean(process.env.DEV_AUTH_ROLE);
-
   const target = signInRedirectFor({
     pathname: request.nextUrl.pathname,
     search: request.nextUrl.search,
     hasSessionCookie: request.cookies.has(SESSION_COOKIE),
-    devPreview,
   });
 
   return target ? NextResponse.redirect(new URL(target, request.url)) : NextResponse.next();

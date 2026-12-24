@@ -1,3 +1,4 @@
+import 'server-only';
 import type { HealthResponse } from '@vmp/shared';
 import { serverEnv } from '@/lib/env';
 
@@ -11,7 +12,13 @@ export class ApiError extends Error {
   }
 }
 
-interface ApiFetchOptions extends RequestInit {
+/** Signs a request in. The API accepts the session token in no other way. */
+export function bearer(token: string): { Authorization: string } {
+  return { Authorization: `Bearer ${token}` };
+}
+
+interface ApiFetchOptions extends Omit<RequestInit, 'headers'> {
+  headers?: Record<string, string>;
   /** Abort after this many milliseconds. Default 5000. */
   timeoutMs?: number;
   baseUrl?: string;

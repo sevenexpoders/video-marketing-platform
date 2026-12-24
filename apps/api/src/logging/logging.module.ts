@@ -16,10 +16,54 @@ export function requestIdFor(req: IncomingMessage, res: ServerResponse): string 
   return id;
 }
 
+interface LoggedRequest {
+  id: unknown;
+  method: string;
+  url: string;
+  remoteAddress?: string;
+  headers: Record<string, unknown>;
+}
+
+/**
+ * What a request log line contains. A list of what to keep, not of what to
+ * hide: other headers, query strings and bodies can carry secrets.
+ */
+const serializers = {
+  req: ({ id, method, url, remoteAddress, headers }: LoggedRequest) => ({
+    id,
+    method,
+    url: url.split('?')[0],
+    remoteAddress,
+    userAgent: headers['user-agent'],
+  }),
+  res: ({ statusCode }: { statusCode: number }) => ({ statusCode }),
+};
+
+/** Second line of defence, for log calls elsewhere in the code. */
+const REDACT = {
+  paths: [
+    'req.headers.authorization',
+    'req.headers.cookie',
+    'res.headers["set-cookie"]',
+    ...['password', 'passwordHash', 'token', 'tokenHash'].flatMap((field) => [field, `*.${field}`]),
+  ],
+  censor: '[redacted]',
+};
+
+/** Shared with the tests that check nothing secret is logged. */
+export const PINO_HTTP_OPTIONS = {
+  genReqId: requestIdFor,
+  serializers,
+  redact: REDACT,
+  autoLogging: {
+    ignore: (req: IncomingMessage) => req.url === '/api/health/live',
+  },
+};
+
 /**
  * Structured JSON logging with pino. Every request gets a request id, which
  * is echoed in the X-Request-Id response header and in error responses.
- * Credentials in headers are redacted.
+ * Only chosen request details are logged, and credentials are redacted.
  */
 @Module({
   imports: [
@@ -28,14 +72,7 @@ export function requestIdFor(req: IncomingMessage, res: ServerResponse): string 
       useFactory: (config: ConfigService<Env, true>) => ({
         pinoHttp: {
           level: config.get('LOG_LEVEL', { infer: true }),
-          genReqId: requestIdFor,
-          redact: {
-            paths: ['req.headers.authorization', 'req.headers.cookie', 'res.headers["set-cookie"]'],
-            censor: '[redacted]',
-          },
-          autoLogging: {
-            ignore: (req: IncomingMessage) => req.url === '/api/health/live',
-          },
+          ...PINO_HTTP_OPTIONS,
           ...(config.get('LOG_PRETTY', { infer: true })
             ? { transport: { target: 'pino-pretty', options: { singleLine: true } } }
             : {}),

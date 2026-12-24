@@ -1,6 +1,7 @@
 import { validateEnv } from './env.validation.js';
 
 const valid = {
+  NODE_ENV: 'development',
   DATABASE_URL: 'postgresql://user:pass@localhost:5433/vmp',
   REDIS_URL: 'redis://localhost:6379',
 };
@@ -13,6 +14,8 @@ describe('validateEnv', () => {
     expect(env.LOG_LEVEL).toBe('info');
     expect(env.LOG_PRETTY).toBe(false);
     expect(env.CORS_ORIGINS).toEqual([]);
+    expect(env.HOST).toBe('127.0.0.1');
+    expect(env.TRUST_PROXY).toEqual([]);
   });
 
   it('coerces and parses typed values', () => {
@@ -29,6 +32,21 @@ describe('validateEnv', () => {
 
   it('fails when required variables are missing', () => {
     expect(() => validateEnv({})).toThrow(/DATABASE_URL[\s\S]*REDIS_URL/);
+  });
+
+  it('requires NODE_ENV, so production rules cannot be skipped by accident', () => {
+    expect(() => validateEnv({ ...valid, NODE_ENV: undefined })).toThrow(/NODE_ENV/);
+  });
+
+  it('accepts only explicit proxy addresses', () => {
+    expect(validateEnv({ ...valid, TRUST_PROXY: 'loopback, 10.0.0.0/8,::1' }).TRUST_PROXY).toEqual([
+      'loopback',
+      '10.0.0.0/8',
+      '::1',
+    ]);
+    for (const value of ['true', '*', '1', '0.0.0.0/0', '::/0', '10.0.0.0/33', '10.0.0.0/8/1']) {
+      expect(() => validateEnv({ ...valid, TRUST_PROXY: value })).toThrow(/TRUST_PROXY/);
+    }
   });
 
   it('rejects malformed values', () => {

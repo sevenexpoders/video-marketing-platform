@@ -1,18 +1,26 @@
 import type { Metadata } from 'next';
-import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Suspense } from 'react';
+import { LoginForm } from '@/components/auth/login-form';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 
 export const metadata: Metadata = { title: 'Sign in' };
 
-/** Placeholder: the sign-in form arrives with the authentication milestone. */
-export default function LoginPage() {
+export default function LoginPage({ searchParams }: PageProps<'/login'>) {
   return (
     <Card>
       <CardHeader>
         <CardTitle>Sign in</CardTitle>
-        <CardDescription>
-          Accounts are not available yet. Sign-in and registration are coming in the next release.
-        </CardDescription>
       </CardHeader>
+      <CardContent>
+        <Suspense fallback={<p className="text-muted-foreground">Loading…</p>}>
+          <LoginFormWithNext searchParams={searchParams} />
+        </Suspense>
+      </CardContent>
     </Card>
   );
+}
+
+async function LoginFormWithNext({ searchParams }: Pick<PageProps<'/login'>, 'searchParams'>) {
+  const { next } = await searchParams;
+  return <LoginForm next={typeof next === 'string' ? next : undefined} />;
 }

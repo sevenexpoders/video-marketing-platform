@@ -10,6 +10,7 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { z } from 'zod';
 import { AppModule } from '../src/app.module.js';
+import { Public } from '../src/common/auth/public.decorator.js';
 import { Roles } from '../src/common/auth/roles.decorator.js';
 import { configureApp } from '../src/configure-app.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
@@ -18,11 +19,13 @@ const echoSchema = z.strictObject({ email: z.email() });
 
 @Controller('test-only')
 class TestOnlyController {
+  @Public()
   @Post('echo')
   echo(@Body({ schema: echoSchema }) body: z.infer<typeof echoSchema>) {
     return body;
   }
 
+  @Public()
   @Get('boom')
   boom(): never {
     throw new Error('internal detail that must not leak');
@@ -108,7 +111,11 @@ describe('API (e2e, fake dependencies)', () => {
       .post('/api/test-only/echo')
       .send({ email: 'not-an-email' })
       .expect(400);
-    expect(res.body).toMatchObject({ statusCode: 400, error: 'Bad Request' });
+    expect(res.body).toMatchObject({
+      statusCode: 400,
+      error: 'Bad Request',
+      code: 'VALIDATION_FAILED',
+    });
     expect(JSON.stringify(res.body.message)).toContain('email');
 
     await request(app.getHttpServer())
@@ -141,7 +148,7 @@ describe('API (e2e, fake dependencies)', () => {
     expect(JSON.stringify(res.body)).not.toContain('internal detail');
   });
 
-  it('denies role-protected routes while there is no authentication', async () => {
+  it('denies role-protected routes to anonymous callers', async () => {
     await request(app.getHttpServer()).get('/api/test-only/admin').expect(401);
   });
 });

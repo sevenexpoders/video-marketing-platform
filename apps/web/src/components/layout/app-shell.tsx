@@ -1,6 +1,8 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { signOut } from '@/lib/auth/actions';
 import { siteConfig } from '@/lib/site-config';
 
 export interface NavItem {
@@ -26,7 +28,14 @@ export function AppShell({ area, nav, children }: AppShellProps) {
           <Link href="/" className="truncate font-semibold tracking-tight">
             {siteConfig.shortName}
           </Link>
-          <Badge variant="secondary">{area}</Badge>
+          <div className="flex items-center gap-2">
+            <Badge variant="secondary">{area}</Badge>
+            <form action={signOut}>
+              <Button type="submit" variant="ghost" size="sm">
+                Sign out
+              </Button>
+            </form>
+          </div>
         </div>
         <nav
           aria-label={`${area} navigation`}

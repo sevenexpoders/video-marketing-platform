@@ -14,6 +14,8 @@ const nextConfig: NextConfig = {
   // Monorepo root, so the standalone build includes workspace packages.
   outputFileTracingRoot: path.join(import.meta.dirname, '../..'),
   poweredByHeader: false,
+  // Development prints Server Action arguments by default: here, passwords.
+  logging: { serverFunctions: false },
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {

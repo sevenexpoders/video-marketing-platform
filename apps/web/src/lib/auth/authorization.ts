@@ -18,8 +18,7 @@ export function authorize(
 
 /** Only same-site relative paths are accepted as post-login redirects. */
 export function safeNextPath(value: string | undefined | null, fallback = '/dashboard'): string {
-  if (!value || !value.startsWith('/') || value.startsWith('//') || value.includes('\\')) {
-    return fallback;
-  }
+  // Browsers drop tabs and line breaks from URLs: "/\t/evil" becomes "//evil".
+  if (!value || !/^\/(?!\/)[^\\\p{Cc}]*$/u.test(value)) return fallback;
   return value;
 }

@@ -13,7 +13,7 @@ describe('isProtectedPath', () => {
 });
 
 describe('signInRedirectFor', () => {
-  const base = { search: '', hasSessionCookie: false, devPreview: false };
+  const base = { search: '', hasSessionCookie: false };
 
   it('sends anonymous visitors of protected paths to sign-in', () => {
     expect(signInRedirectFor({ ...base, pathname: '/admin', search: '?tab=jobs' })).toBe(
@@ -21,11 +21,10 @@ describe('signInRedirectFor', () => {
     );
   });
 
-  it('lets public paths, session holders and dev preview through', () => {
+  it('lets public paths and session holders through', () => {
     expect(signInRedirectFor({ ...base, pathname: '/' })).toBeNull();
     expect(
       signInRedirectFor({ ...base, pathname: '/dashboard', hasSessionCookie: true }),
     ).toBeNull();
-    expect(signInRedirectFor({ ...base, pathname: '/dashboard', devPreview: true })).toBeNull();
   });
 });
