@@ -1,0 +1,51 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+.next/
+out/
+build/
+*.tsbuildinfo
+next-env.d.ts
+
+# Generated Prisma client
+apps/api/src/generated/
+
+# Environment files: commit only *.env.example
+.env
+.env.*
+!.env.example
+!**/.env.example
+
+# Other credentials
+*.pem
+*.key
+credentials.json
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# Test and coverage output
+coverage/
+htmlcov/
+.coverage
+
+# Local storage for uploads and renders
+storage/
+
+# Logs and OS / editor files
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.neon

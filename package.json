@@ -1,0 +1,37 @@
+{
+  "name": "video-marketing-platform",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Low-cost SaaS platform that turns raw videos into social-media marketing videos.",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "dev": "npm run build -w @vmp/shared && concurrently -n shared,api,web -c gray,blue,magenta \"npm run dev -w @vmp/shared\" \"npm run start:dev -w @vmp/api\" \"npm run dev -w @vmp/web\"",
+    "build": "npm run build -w @vmp/shared && npm run build -w @vmp/api && npm run build -w @vmp/web",
+    "lint": "npm run lint --workspaces --if-present",
+    "typecheck": "npm run build -w @vmp/shared && npm run typecheck --workspaces --if-present",
+    "test": "npm run build -w @vmp/shared && npm run test --workspaces --if-present",
+    "test:e2e": "npm run build -w @vmp/shared && npm run test:e2e -w @vmp/api",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "db:migrate": "npm run prisma:migrate:dev -w @vmp/api",
+    "db:deploy": "npm run prisma:migrate:deploy -w @vmp/api"
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0",
+    "prettier": "^3.10.3"
+  },
+  "allowScripts": {
+    "@prisma/engines@7.10.1": true,
+    "prisma@7.10.1": true
+  },
+  "dependencies": {
+    "@neon/config": "^1.19.0",
+    "@neon/env": "^2.1.32"
+  }
+}
