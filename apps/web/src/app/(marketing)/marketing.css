@@ -1,0 +1,307 @@
+/*
+ * Marketing site styles that utility classes cannot express well: the CSS 3D
+ * hero scene, keyframe animations and scroll reveals. No JavaScript drives
+ * any of it. Every animation stops for visitors who prefer reduced motion.
+ */
+
+/* Signature gradient: violet to coral. Dark enough for white text (AA). */
+.pf-gradient {
+  background-image: linear-gradient(115deg, #6a3df0 0%, #9a3bc7 50%, #d63a5e 100%);
+}
+.pf-gradient-text {
+  background-image: linear-gradient(100deg, #6a3df0 0%, #b23a9a 55%, #d63a5e 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+/* Lighter version for text on the dark navy background. */
+.pf-gradient-text-light {
+  background-image: linear-gradient(100deg, #b9a6ff 0%, #f08bd0 50%, #ff9a8a 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.pf-cta {
+  box-shadow:
+    0 10px 30px -10px rgb(106 61 240 / 0.6),
+    inset 0 1px 0 rgb(255 255 255 / 0.2);
+  transition:
+    transform 200ms ease,
+    box-shadow 200ms ease,
+    filter 200ms ease;
+}
+.pf-cta:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.08);
+  box-shadow:
+    0 16px 36px -12px rgb(214 58 94 / 0.6),
+    inset 0 1px 0 rgb(255 255 255 / 0.25);
+}
+
+/* Dark hero backdrop: soft glows over a faint grid that fades out. */
+.pf-hero-bg {
+  background-color: #060914;
+  background-image:
+    radial-gradient(60% 50% at 75% 35%, rgb(106 61 240 / 0.35), transparent 70%),
+    radial-gradient(40% 40% at 95% 80%, rgb(214 58 94 / 0.25), transparent 70%),
+    radial-gradient(50% 60% at 10% 0%, rgb(56 79 200 / 0.25), transparent 70%);
+}
+.pf-grid {
+  background-image:
+    linear-gradient(rgb(255 255 255 / 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(255 255 255 / 0.05) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(70% 60% at 50% 30%, black, transparent 80%);
+}
+
+/* Frosted glass, used only on the hero's floating cards and the header. */
+.pf-glass {
+  background: rgb(255 255 255 / 0.07);
+  border: 1px solid rgb(255 255 255 / 0.14);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  box-shadow: 0 20px 50px -20px rgb(0 0 0 / 0.6);
+}
+
+/* ---------- Hero 3D scene ---------- */
+
+.pf-stage {
+  position: relative;
+  width: 100%;
+  max-width: 560px;
+  aspect-ratio: 1 / 1.05;
+  margin-inline: auto;
+  perspective: 1400px;
+}
+.pf-scene {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  transform: rotateX(9deg) rotateY(-20deg) rotateZ(1.5deg);
+  animation: pf-sway 16s ease-in-out infinite alternate;
+}
+.pf-glow {
+  position: absolute;
+  inset: 18% 14%;
+  border-radius: 9999px;
+  background: radial-gradient(
+    closest-side,
+    rgb(146 84 255 / 0.55),
+    rgb(214 58 94 / 0.25),
+    transparent
+  );
+  filter: blur(40px);
+  transform: translateZ(-120px);
+}
+
+/* Place an element in the scene: --x/--y in %, --z in px. */
+.pf-at {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  transform: translate(-50%, -50%) translateZ(var(--z, 0px));
+  transform-style: preserve-3d;
+}
+.pf-float {
+  animation: pf-float var(--float-duration, 7s) ease-in-out infinite;
+  animation-delay: var(--float-delay, 0s);
+}
+
+.pf-phone {
+  width: clamp(190px, 46%, 252px);
+  aspect-ratio: 9 / 19;
+  border-radius: 2.4rem;
+  padding: 0.55rem;
+  background: linear-gradient(160deg, #1b2347, #070b1a 60%);
+  border: 1px solid rgb(255 255 255 / 0.16);
+  box-shadow:
+    0 50px 80px -30px rgb(0 0 0 / 0.8),
+    0 0 0 1px rgb(0 0 0 / 0.4),
+    inset 0 1px 0 rgb(255 255 255 / 0.12);
+}
+.pf-screen {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 1.9rem;
+  /* An illustrated scene: warm shop light behind a speaker. */
+  background:
+    radial-gradient(70% 45% at 50% 38%, #f6c79a 0%, transparent 60%),
+    radial-gradient(90% 60% at 20% 10%, #ff9a7a 0%, transparent 60%),
+    linear-gradient(180deg, #7a4cc9 0%, #3b2a7a 55%, #161433 100%);
+}
+.pf-notch {
+  position: absolute;
+  top: 0.6rem;
+  left: 50%;
+  width: 34%;
+  height: 1.1rem;
+  border-radius: 9999px;
+  background: #05070f;
+  transform: translateX(-50%);
+  z-index: 2;
+}
+/* A simple speaker silhouette. */
+.pf-person-head {
+  position: absolute;
+  left: 50%;
+  top: 34%;
+  width: 26%;
+  aspect-ratio: 1;
+  border-radius: 9999px;
+  background: radial-gradient(circle at 40% 35%, #f3c6a5, #b97a5a 70%);
+  transform: translateX(-50%);
+}
+.pf-person-body {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 62%;
+  height: 40%;
+  border-radius: 45% 45% 0 0;
+  background: linear-gradient(180deg, #1e2a5a, #111734);
+  transform: translateX(-50%);
+}
+
+/* Captions appear one word at a time, then start again. */
+.pf-word {
+  display: inline-block;
+  opacity: 0.25;
+  animation: pf-word 6s ease-in-out infinite;
+  animation-delay: calc(var(--i) * 0.45s);
+}
+.pf-progress {
+  transform-origin: left;
+  animation: pf-progress 6s linear infinite;
+}
+
+/* Waveform bars on the "raw clip" card; the faded ones are cut pauses. */
+.pf-bars {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 28px;
+}
+.pf-bars > span {
+  width: 3px;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 0.75);
+}
+.pf-bars > span[data-cut] {
+  background: rgb(255 138 160 / 0.35);
+}
+
+/* ---------- Cards and reveals ---------- */
+
+.pf-lift {
+  transition:
+    transform 250ms ease,
+    box-shadow 250ms ease,
+    border-color 250ms ease;
+}
+.pf-lift:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 24px 48px -24px rgb(36 24 90 / 0.35);
+}
+
+/* Sections fade in as they scroll into view, where the browser supports it. */
+/* Sections out of view are not styled, laid out or painted until the visitor
+   scrolls near them, which shortens the work before the first paint on long
+   pages. The browser remembers each section's real height once rendered;
+   900px is only the first estimate. Content stays in the accessibility tree
+   and in find-in-page. */
+.pf-defer {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 900px;
+}
+
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .pf-reveal {
+      animation: pf-reveal linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 35%;
+    }
+  }
+}
+
+@keyframes pf-sway {
+  from {
+    transform: rotateX(9deg) rotateY(-22deg) rotateZ(1.5deg);
+  }
+  to {
+    transform: rotateX(6deg) rotateY(-12deg) rotateZ(0deg);
+  }
+}
+@keyframes pf-float {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 -12px;
+  }
+}
+@keyframes pf-word {
+  0% {
+    opacity: 0.25;
+  }
+  8%,
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.25;
+  }
+}
+@keyframes pf-progress {
+  from {
+    scale: 0 1;
+  }
+  to {
+    scale: 1 1;
+  }
+}
+@keyframes pf-reveal {
+  from {
+    opacity: 0;
+    translate: 0 28px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .pf-stage {
+    max-width: 380px;
+  }
+  .pf-hide-sm {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pf-scene,
+  .pf-float,
+  .pf-word,
+  .pf-progress {
+    animation: none;
+  }
+  .pf-word {
+    opacity: 1;
+  }
+  .pf-progress {
+    scale: 0.6 1;
+  }
+  .pf-cta,
+  .pf-lift {
+    transition: none;
+  }
+  .pf-cta:hover,
+  .pf-lift:hover {
+    transform: none;
+  }
+}

@@ -57,6 +57,83 @@ describe('validateEnv', () => {
     expect(() => validateEnv({ ...valid, CORS_ORIGINS: 'not a url' })).toThrow(/CORS_ORIGINS/);
   });
 
+  it('prefixes rate-limit keys with vmp unless told otherwise', () => {
+    expect(validateEnv(valid).REDIS_KEY_PREFIX).toBe('vmp');
+    expect(validateEnv({ ...valid, REDIS_KEY_PREFIX: 'vmp-test' }).REDIS_KEY_PREFIX).toBe(
+      'vmp-test',
+    );
+    for (const bad of ['', 'VMP', 'vmp:x', '-vmp', 'x'.repeat(33)]) {
+      expect(() => validateEnv({ ...valid, REDIS_KEY_PREFIX: bad })).toThrow(/REDIS_KEY_PREFIX/);
+    }
+  });
+
+  describe('email settings', () => {
+    const production = {
+      ...valid,
+      NODE_ENV: 'production',
+      WEB_APP_URL: 'https://app.example.com/',
+      EMAIL_PROVIDER: 'resend',
+      RESEND_API_KEY: 'key',
+      MAIL_FROM: 'App <accounts@example.com>',
+    };
+
+    it('prints emails to the terminal by default, outside production', () => {
+      const env = validateEnv(valid);
+      expect(env.EMAIL_PROVIDER).toBe('console');
+      expect(env.WEB_APP_URL).toBe('http://localhost:3000');
+    });
+
+    it('needs a real provider and an https address in production', () => {
+      expect(validateEnv(production).WEB_APP_URL).toBe('https://app.example.com');
+      for (const [name, value] of [
+        ['EMAIL_PROVIDER', undefined],
+        ['EMAIL_PROVIDER', 'console'],
+        ['RESEND_API_KEY', undefined],
+        ['MAIL_FROM', undefined],
+        ['MAIL_FROM', 'App <a@b.co>\r\nBcc: x@y.co'],
+        ['WEB_APP_URL', undefined],
+        ['WEB_APP_URL', 'http://app.example.com'],
+      ] as const) {
+        expect(() => validateEnv({ ...production, [name]: value })).toThrow(new RegExp(name));
+      }
+    });
+
+    it('needs a Brevo key and sender for EMAIL_PROVIDER=brevo, in production and elsewhere', () => {
+      const brevo = {
+        ...production,
+        EMAIL_PROVIDER: 'brevo',
+        RESEND_API_KEY: undefined,
+        BREVO_API_KEY: 'xkeysib-secret-canary',
+      };
+      expect(validateEnv(brevo).EMAIL_PROVIDER).toBe('brevo');
+      for (const env of [brevo, { ...brevo, NODE_ENV: 'development' }]) {
+        for (const [name, value] of [
+          ['BREVO_API_KEY', undefined],
+          ['BREVO_API_KEY', '   '],
+          ['MAIL_FROM', undefined],
+          ['MAIL_FROM', `${'n'.repeat(71)} <accounts@example.com>`],
+        ] as const) {
+          expect(() => validateEnv({ ...env, [name]: value })).toThrow(new RegExp(name));
+        }
+      }
+      expect(
+        validateEnv({ ...brevo, MAIL_FROM: `${'n'.repeat(70)} <a@example.com>` }),
+      ).toBeTruthy();
+      // A Resend key does not stand in for a Brevo one, and errors never show the key.
+      try {
+        validateEnv({
+          ...brevo,
+          BREVO_API_KEY: undefined,
+          RESEND_API_KEY: 'xkeysib-secret-canary',
+        });
+        expect.unreachable();
+      } catch (error) {
+        expect((error as Error).message).toMatch(/BREVO_API_KEY/);
+        expect((error as Error).message).not.toContain('canary');
+      }
+    });
+  });
+
   it('never echoes secret values in the error message', () => {
     const secret = 'postgresql-but-wrong-scheme-s3cr3t';
     expect(() => validateEnv({ ...valid, DATABASE_URL: secret })).toThrow();

@@ -11,7 +11,16 @@ import { IS_PUBLIC } from '../src/common/auth/public.decorator.js';
 import { FakePrisma } from './support/fake-prisma.js';
 import { startApp } from './support/start-app.js';
 
-const APPROVED_PUBLIC_ROUTES = ['GET /health/live', 'GET /health/ready', 'POST /auth/login'];
+const APPROVED_PUBLIC_ROUTES = [
+  'GET /health/live',
+  'GET /health/ready',
+  'POST /auth/forgot-password',
+  'POST /auth/login',
+  'POST /auth/register',
+  'POST /auth/resend-verification',
+  'POST /auth/reset-password',
+  'POST /auth/verify-email',
+];
 
 describe('Route access', () => {
   let app: INestApplication<App>;

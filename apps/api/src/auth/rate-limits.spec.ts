@@ -1,4 +1,4 @@
-import { addressKey } from './login-rate-limiter.js';
+import { addressKey } from './rate-limits.js';
 
 describe('addressKey', () => {
   it('keeps IPv4 addresses, also when written as IPv6', () => {

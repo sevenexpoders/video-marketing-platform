@@ -110,13 +110,19 @@ describe('Authentication (e2e, fake database)', () => {
       expect(bodies[2]).toEqual(bodies[0]);
     });
 
-    it('mentions an unverified email only after the right password', async () => {
-      addUser('new@example.test', { emailVerifiedAt: null });
-      const wrong = await login({ email: 'new@example.test', password: WRONG }).expect(401);
-      expect(wrong.body.code).toBe('INVALID_CREDENTIALS');
-      const right = await login({ email: 'new@example.test', password: PASSWORD }).expect(403);
-      expect(right.body.code).toBe('EMAIL_NOT_VERIFIED');
-      expect(right.body.token).toBeUndefined();
+    it('answers an unverified account like a wrong password, and counts it like one', async () => {
+      const { email } = addUser('new@example.test', { emailVerifiedAt: null });
+      const ip = newIp();
+      const wrong = await login({ email, password: WRONG }, { ip }).expect(401);
+      const right = await login({ email, password: PASSWORD }, { ip }).expect(401);
+      const comparable = ({ body }: request.Response) => ({
+        ...body,
+        timestamp: '',
+        requestId: '',
+      });
+      expect(comparable(right)).toEqual(comparable(wrong));
+      for (let i = 0; i < 3; i++) await login({ email, password: PASSWORD }, { ip }).expect(401);
+      await login({ email, password: PASSWORD }, { ip }).expect(429);
     });
 
     it('rejects malformed and unexpected input without repeating the password', async () => {
@@ -222,15 +228,11 @@ describe('Authentication (e2e, fake database)', () => {
       expect(replies.filter(({ status }) => status === 429)).toHaveLength(15);
     });
 
-    it('does not count successful or unverified sign-ins as failures', async () => {
+    it('does not count successful sign-ins as failures', async () => {
       const { email } = addUser('success@example.test');
-      const unverified = addUser('unverified@example.test', { emailVerifiedAt: null });
-      const [ip, otherIp] = [newIp(), newIp()];
+      const ip = newIp();
       for (let i = 0; i < 4; i++) await login({ email, password: WRONG }, { ip }).expect(401);
-      for (let i = 0; i < 8; i++) {
-        await signIn(email, { ip });
-        await login({ email: unverified.email, password: PASSWORD }, { ip: otherIp }).expect(403);
-      }
+      for (let i = 0; i < 8; i++) await signIn(email, { ip });
       await login({ email, password: WRONG }, { ip }).expect(401);
       await login({ email, password: WRONG }, { ip }).expect(429);
     });

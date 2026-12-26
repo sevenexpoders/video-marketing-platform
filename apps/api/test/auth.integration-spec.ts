@@ -17,6 +17,13 @@ import { Roles } from '../src/common/auth/roles.decorator.js';
 import type { PrismaService } from '../src/prisma/prisma.service.js';
 import { RedisProxy } from './support/redis-proxy.js';
 import { startApp } from './support/start-app.js';
+import {
+  addedOtherKeys,
+  deleteTestKeys,
+  otherKeys,
+  TEST_KEY_PREFIX,
+  testKeys,
+} from './support/test-redis.js';
 import { databaseState, deleteTestUsers, testEmail } from './support/test-database.js';
 
 @Controller('test-only')
@@ -31,7 +38,6 @@ class TestOnlyController {
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
-const LIMIT_KEYS = 'vmp:login:*';
 const PASSWORD = `test-${randomBytes(12).toString('hex')}`;
 const ago = (ms: number) => new Date(Date.now() - ms);
 
@@ -47,7 +53,7 @@ describe.runIf(process.env.INTEGRATION_TESTS === 'true')('Authentication (integr
   let passwordHash: string;
   let logs: string[];
   let stateBefore: unknown;
-  let keysBefore: Set<string>;
+  let otherKeysBefore: Set<string>;
   const tokens: string[] = [];
 
   const login = (
@@ -78,13 +84,19 @@ describe.runIf(process.env.INTEGRATION_TESTS === 'true')('Authentication (integr
     config({ quiet: true });
     const redisUrl = process.env.REDIS_URL ?? '';
     redis = new Redis(redisUrl);
-    keysBefore = new Set(await redis.keys(LIMIT_KEYS));
+    // Left behind if an earlier run was killed. Only test keys are touched.
+    await deleteTestKeys(redis);
+    otherKeysBefore = await otherKeys(redis);
 
     proxy = new RedisProxy(new URL(redisUrl));
     const proxied = new URL(redisUrl);
     proxied.hostname = '127.0.0.1';
     proxied.port = String(await proxy.start());
-    const env = { REDIS_URL: proxied.toString(), TRUST_PROXY: 'loopback' };
+    const env = {
+      REDIS_URL: proxied.toString(),
+      TRUST_PROXY: 'loopback',
+      REDIS_KEY_PREFIX: TEST_KEY_PREFIX,
+    };
     const controllers = [TestOnlyController];
     ({ app, prisma, logs } = await startApp({
       controllers,
@@ -106,9 +118,9 @@ describe.runIf(process.env.INTEGRATION_TESTS === 'true')('Authentication (integr
         await deleteTestUsers(prisma);
         if (stateBefore) expect(await databaseState(prisma)).toEqual(stateBefore);
       }
-      if (keysBefore) {
-        const added = (await redis.keys(LIMIT_KEYS)).filter((key) => !keysBefore.has(key));
-        if (added.length > 0) await redis.del(...added);
+      if (otherKeysBefore) {
+        await deleteTestKeys(redis);
+        expect(await addedOtherKeys(redis, otherKeysBefore)).toEqual([]);
       }
     } finally {
       await app?.close();
@@ -241,7 +253,7 @@ describe.runIf(process.env.INTEGRATION_TESTS === 'true')('Authentication (integr
     expect(replies.filter(({ status }) => status === 401)).toHaveLength(5);
     expect(replies.filter(({ status }) => status === 429)).toHaveLength(11);
 
-    const keys = await redis.keys(LIMIT_KEYS);
+    const keys = await testKeys(redis);
     expect(keys.length).toBeGreaterThan(0);
     expect(keys.join()).not.toContain('@');
     for (const key of keys) expect(await redis.ttl(key)).toBeGreaterThan(0);

@@ -3,7 +3,7 @@ import { PageHeader } from '@/components/layout/page-header';
 import { PlaceholderCard } from '@/components/layout/placeholder-card';
 import { requireCustomerArea } from '@/lib/auth/guards';
 
-export const metadata: Metadata = { title: 'Dashboard' };
+export const metadata: Metadata = { title: 'Dashboard', robots: { index: false, follow: false } };
 
 export default async function DashboardPage() {
   await requireCustomerArea('/dashboard');

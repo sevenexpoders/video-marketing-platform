@@ -1,7 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
-import type { UserRole } from '@vmp/shared';
+import type { CurrentUser, LoginResponse } from '@vmp/shared';
 import type { AuthenticatedUser } from '../common/auth/authenticated-user.js';
+import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   isSessionExpired,
@@ -27,41 +28,41 @@ export class SessionService {
   constructor(private readonly prisma: PrismaService) {}
 
   /**
-   * Starts a session and returns its token, which is never stored or shown
-   * again. Ends the session `replacedToken` belongs to (the same browser's
+   * Starts a session for a user locked by lockUser. Its token is never stored or
+   * shown again. Ends the session `replacedToken` belongs to (the same browser's
    * previous one) and removes the user's expired sessions. The user's sessions
    * in other browsers are not touched.
    */
-  async create(
-    user: { id: string; role: UserRole },
-    replacedToken?: string,
-  ): Promise<{ token: string; expiresAt: Date }> {
+  async start(
+    tx: Prisma.TransactionClient,
+    user: CurrentUser,
+    replacedToken: string | undefined,
+  ): Promise<LoginResponse> {
     const token = randomBytes(TOKEN_BYTES).toString('base64url');
     const now = new Date();
     const { maxAgeMs, idleMs } = SESSION_LIMITS[user.role];
     const expiresAt = new Date(now.getTime() + maxAgeMs);
 
-    await this.prisma.$transaction([
-      this.prisma.session.deleteMany({
-        where: {
-          OR: [
-            ...(replacedToken ? [{ tokenHash: hashToken(replacedToken) }] : []),
-            { userId: user.id, expiresAt: { lte: now } },
-            { userId: user.id, lastUsedAt: { lte: new Date(now.getTime() - idleMs) } },
-          ],
-        },
-      }),
-      this.prisma.session.create({
-        data: {
-          userId: user.id,
-          tokenHash: hashToken(token),
-          createdAt: now,
-          lastUsedAt: now,
-          expiresAt,
-        },
-      }),
-    ]);
-    return { token, expiresAt };
+    await tx.session.deleteMany({
+      where: {
+        OR: [
+          ...(replacedToken ? [{ tokenHash: hashToken(replacedToken) }] : []),
+          { userId: user.id, expiresAt: { lte: now } },
+          { userId: user.id, lastUsedAt: { lte: new Date(now.getTime() - idleMs) } },
+        ],
+      },
+    });
+    await tx.session.create({
+      data: {
+        userId: user.id,
+        tokenHash: hashToken(token),
+        createdAt: now,
+        lastUsedAt: now,
+        expiresAt,
+      },
+    });
+    const { id, email, name, role } = user;
+    return { token, expiresAt: expiresAt.toISOString(), user: { id, email, name, role } };
   }
 
   /**

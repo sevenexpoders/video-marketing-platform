@@ -4,6 +4,7 @@
  */
 import { getQueueToken } from '@nestjs/bullmq';
 import { Body, Controller, Get, type INestApplication, Post } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { QUEUE_NAMES } from '@vmp/shared';
 import request from 'supertest';
@@ -13,7 +14,11 @@ import { AppModule } from '../src/app.module.js';
 import { Public } from '../src/common/auth/public.decorator.js';
 import { Roles } from '../src/common/auth/roles.decorator.js';
 import { configureApp } from '../src/configure-app.js';
+import { BREVO_ENDPOINT } from '../src/email/brevo-email-sender.js';
+import { EmailSender } from '../src/email/email.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
+import { takeBlockedHosts } from './support/network-guard.js';
+import { RecordingEmailSender } from './support/recording-email-sender.js';
 
 const echoSchema = z.strictObject({ email: z.email() });
 
@@ -40,6 +45,7 @@ class TestOnlyController {
 
 describe('API (e2e, fake dependencies)', () => {
   let app: INestApplication<App>;
+  const emails = new RecordingEmailSender();
   const prismaFake = {
     $queryRaw: vi.fn().mockResolvedValue([{ '?column?': 1 }]),
     $disconnect: vi.fn().mockResolvedValue(undefined),
@@ -62,6 +68,8 @@ describe('API (e2e, fake dependencies)', () => {
       .useValue(prismaFake)
       .overrideProvider(getQueueToken(QUEUE_NAMES.videoProcessing))
       .useValue(queueFake)
+      .overrideProvider(EmailSender)
+      .useValue(emails)
       .compile();
 
     app = moduleRef.createNestApplication({ logger: false });
@@ -71,6 +79,24 @@ describe('API (e2e, fake dependencies)', () => {
 
   afterAll(async () => {
     await app.close();
+    expect(emails.sent).toEqual([]);
+  });
+
+  describe('test isolation', () => {
+    it('never sees the email keys from apps/api/.env', () => {
+      const config = app.get(ConfigService);
+      expect(config.get('EMAIL_PROVIDER')).toBe('console');
+      expect(config.get('BREVO_API_KEY')).toBe('test-brevo-key-canary');
+      expect(config.get('RESEND_API_KEY')).toBe('test-resend-key-canary');
+      expect(app.get(EmailSender)).toBe(emails);
+    });
+
+    it('cannot reach a real email provider', async () => {
+      for (const url of [BREVO_ENDPOINT, 'https://api.resend.com/emails']) {
+        await expect(fetch(url, { method: 'POST' })).rejects.toThrow(/network guard/);
+      }
+      expect(takeBlockedHosts()).toEqual(['api.brevo.com', 'api.resend.com']);
+    });
   });
 
   it('GET /api/health/live returns ok with a request id and security headers', async () => {

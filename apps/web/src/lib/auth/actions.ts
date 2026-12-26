@@ -91,10 +91,10 @@ export async function signOut(): Promise<void> {
 async function signInError(response: Response): Promise<string> {
   const body = (await response.json().catch(() => null)) as { code?: unknown } | null;
   switch (body?.code) {
+    // Also the answer for an unverified account, so that signing in does not
+    // reveal whether an address is registered.
     case API_ERROR_CODES.invalidCredentials:
       return 'Incorrect email or password.';
-    case API_ERROR_CODES.emailNotVerified:
-      return 'Verify your email address before signing in.';
     case API_ERROR_CODES.validationFailed:
       return 'Enter your email address and password.';
     case API_ERROR_CODES.rateLimited: {

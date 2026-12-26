@@ -147,7 +147,9 @@ describe('signIn', () => {
 
   it.each([
     [401, 'INVALID_CREDENTIALS', {}, /Incorrect email or password/],
-    [403, 'EMAIL_NOT_VERIFIED', {}, /Verify your email/],
+    // An unknown or retired code (EMAIL_NOT_VERIFIED is no longer sent) says nothing specific.
+    [403, 'EMAIL_NOT_VERIFIED', {}, /temporarily unavailable/],
+    [403, 'FORBIDDEN', {}, /temporarily unavailable/],
     [429, 'RATE_LIMITED', { 'Retry-After': '61' }, /in 2 minutes/],
     [503, 'AUTH_UNAVAILABLE', {}, /temporarily unavailable/],
     [500, undefined, {}, /temporarily unavailable/],

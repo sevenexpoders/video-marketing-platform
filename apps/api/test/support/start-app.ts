@@ -12,18 +12,33 @@ interface Options {
   /** Replaces the database and the job queue, for tests without real services. */
   fakePrisma?: object;
   controllers?: Type[];
+  /** Where emails go. Nowhere by default. */
+  mailUrl?: string;
 }
 
 /**
  * Starts the real AppModule with its own environment. Everything it logs, at
  * the most detailed level, is collected in `logs`.
  */
-export async function startApp({ env = {}, fakePrisma, controllers = [] }: Options = {}) {
+export async function startApp({
+  env = {},
+  fakePrisma,
+  controllers = [],
+  mailUrl = 'http://127.0.0.1:1',
+}: Options = {}) {
   vi.resetModules();
-  for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
+  const mailEnv = {
+    WEB_APP_URL: 'https://app.example.test',
+    EMAIL_PROVIDER: 'resend',
+    RESEND_API_KEY: 'resend-key-canary',
+    MAIL_FROM: 'Test <accounts@example.test>',
+  };
+  for (const [name, value] of Object.entries({ ...mailEnv, ...env })) vi.stubEnv(name, value);
   const { AppModule } = await import('../../src/app.module.js');
   const { configureApp } = await import('../../src/configure-app.js');
   const { PrismaService } = await import('../../src/prisma/prisma.service.js');
+  const { EmailOutbox, EMAIL_RETRY_DELAYS } = await import('../../src/email/email-outbox.js');
+  const { BREVO_API_URL, RESEND_API_URL } = await import('../../src/email/email.module.js');
   const { LoggingModule, PINO_HTTP_OPTIONS } = await import('../../src/logging/logging.module.js');
 
   const logs: string[] = [];
@@ -38,7 +53,14 @@ export async function startApp({ env = {}, fakePrisma, controllers = [] }: Optio
 
   const builder = Test.createTestingModule({ imports: [AppModule, DiscoveryModule], controllers })
     .overrideModule(LoggingModule)
-    .useModule(CapturedLoggingModule);
+    .useModule(CapturedLoggingModule)
+    // Always replaced, so that no test can send a real email.
+    .overrideProvider(RESEND_API_URL)
+    .useValue(mailUrl)
+    .overrideProvider(BREVO_API_URL)
+    .useValue('http://127.0.0.1:1/v3/smtp/email')
+    .overrideProvider(EMAIL_RETRY_DELAYS)
+    .useValue([10, 20]);
   if (fakePrisma) {
     builder
       .overrideProvider(PrismaService)
@@ -57,5 +79,5 @@ export async function startApp({ env = {}, fakePrisma, controllers = [] }: Optio
   configureApp(app);
   await app.init();
   vi.unstubAllEnvs();
-  return { app, prisma: app.get(PrismaService), logs };
+  return { app, prisma: app.get(PrismaService), outbox: app.get(EmailOutbox), logs };
 }

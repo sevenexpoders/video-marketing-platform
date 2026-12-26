@@ -5,7 +5,10 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { getApiHealth } from '@/lib/api/client';
 
-export const metadata: Metadata = { title: 'System status' };
+export const metadata: Metadata = {
+  title: 'System status',
+  robots: { index: false, follow: false },
+};
 
 export default function StatusPage() {
   return (

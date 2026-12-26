@@ -7,16 +7,21 @@ import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { Queue, Worker } from 'bullmq';
 import { config } from 'dotenv';
+import { Redis } from 'ioredis';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
+import { EmailSender } from '../src/email/email.js';
 import { redisConnectionFromUrl } from '../src/queue/redis-connection.js';
 import { VideoQueueProducer } from '../src/queue/video-queue.producer.js';
+import { RecordingEmailSender } from './support/recording-email-sender.js';
 import { RedisProxy } from './support/redis-proxy.js';
+import { TEST_KEY_PREFIX } from './support/test-redis.js';
 
 describe.runIf(process.env.INTEGRATION_TESTS === 'true')('Redis (integration)', () => {
   let app: INestApplication<App>;
   let proxy: RedisProxy;
   let redisUrl: string;
+  const emails = new RecordingEmailSender();
 
   const ready = () => request(app.getHttpServer()).get('/api/health/ready');
   const expectReady = () =>
@@ -44,7 +49,10 @@ describe.runIf(process.env.INTEGRATION_TESTS === 'true')('Redis (integration)', 
     const { AppModule } = await import('../src/app.module.js');
     const { configureApp } = await import('../src/configure-app.js');
 
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(EmailSender)
+      .useValue(emails)
+      .compile();
     app = moduleRef.createNestApplication({ logger: false });
     configureApp(app);
     await app.init();
@@ -53,6 +61,7 @@ describe.runIf(process.env.INTEGRATION_TESTS === 'true')('Redis (integration)', 
   afterAll(async () => {
     await app?.close();
     await proxy?.stop();
+    expect(emails.sent).toEqual([]);
   });
 
   it('is ready when PostgreSQL and Redis are up', async () => {
@@ -61,19 +70,34 @@ describe.runIf(process.env.INTEGRATION_TESTS === 'true')('Redis (integration)', 
 
   it('delivers a temporary job and returns its result', async () => {
     const connection = redisConnectionFromUrl(redisUrl);
-    const name = `test-${crypto.randomUUID()}`;
-    const queue = new Queue(name, { connection });
+    const name = `queue-${crypto.randomUUID()}`;
+    // Under the test namespace, so its keys are vmp-test:queue-…, never bull:….
+    const queue = new Queue(name, { connection, prefix: TEST_KEY_PREFIX });
     let worker: Worker | undefined;
     try {
       const job = await new VideoQueueProducer(queue).enqueueSystemPing('temporary');
       const processed = new Promise<unknown>((resolve, reject) => {
-        worker = new Worker(name, async ({ data }) => ({ echo: data.message }), { connection });
+        worker = new Worker(name, async ({ data }) => ({ echo: data.message }), {
+          connection,
+          prefix: TEST_KEY_PREFIX,
+        });
         worker.on('completed', (_job, result) => resolve(result));
         worker.on('failed', (_job, error) => reject(error));
         worker.on('error', reject);
       });
       await expect(processed).resolves.toEqual({ echo: 'temporary' });
       expect(await job.getState()).toBe('completed');
+      // Checked while the queue exists: obliterate() removes its keys afterwards.
+      const redis = new Redis(redisUrl);
+      try {
+        const keys = await redis.keys(`*${name}*`);
+        expect(keys).not.toEqual([]);
+        for (const key of keys) {
+          expect(key.startsWith(`${TEST_KEY_PREFIX}:${name}:`), key).toBe(true);
+        }
+      } finally {
+        await redis.quit();
+      }
     } finally {
       await worker?.close();
       await queue.obliterate({ force: true });

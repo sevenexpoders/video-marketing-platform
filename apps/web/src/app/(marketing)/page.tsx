@@ -1,90 +1,109 @@
 import Link from 'next/link';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { siteConfig } from '@/lib/site-config';
+import { Hero } from '@/components/marketing/hero';
+import { JsonLd } from '@/components/marketing/json-ld';
+import { Section, SectionHeading } from '@/components/marketing/section';
+import {
+  FeatureGrid,
+  ProblemSolution,
+  SocialProof,
+  Steps,
+} from '@/components/marketing/sections-a';
+import {
+  Audiences,
+  Faq,
+  FinalCta,
+  PricingTeaser,
+  Showcase,
+  Templates,
+} from '@/components/marketing/sections-b';
+import { VIDEO_FEATURES } from '@/lib/marketing/content';
+import { metadataFor } from '@/lib/seo/metadata';
+import { homeStructuredData } from '@/lib/seo/structured-data';
 
-const steps = [
-  {
-    title: 'Upload your footage',
-    description: 'Add a raw clip from your phone, plus your logo and product photos.',
-  },
-  {
-    title: 'Pick a template',
-    description: 'Choose a style made for Reels, Shorts or TikTok. Your brand kit is applied.',
-  },
-  {
-    title: 'Download and post',
-    description: 'Get a vertical, captioned video ready to publish in minutes.',
-  },
-];
+export const metadata = metadataFor('home');
 
-const features = [
-  { title: 'Silence removal', description: 'Pauses and dead air are cut automatically.' },
-  { title: 'Automatic captions', description: 'Speech is transcribed and styled as captions.' },
-  { title: 'Vertical format', description: 'Landscape clips are reframed for phone screens.' },
-  { title: 'Brand overlays', description: 'Your logo and product images appear on screen.' },
-  { title: 'Background music', description: 'Add a soundtrack that sits under your voice.' },
-  { title: 'Pay as you go', description: 'Buy credits when you need them. No subscription.' },
-];
+const moreLink =
+  'mt-10 inline-flex items-center gap-1 rounded-md font-semibold text-brand-violet outline-none hover:underline focus-visible:ring-2 focus-visible:ring-brand-violet/40';
 
 export default function HomePage() {
   return (
     <>
-      <section className="mx-auto flex max-w-6xl flex-col items-start gap-6 px-4 py-16 sm:py-24">
-        <Badge variant="secondary">Early access: in development</Badge>
-        <h1 className="max-w-3xl text-4xl font-semibold tracking-tight text-balance sm:text-5xl">
-          Professional marketing videos from the clips on your phone
-        </h1>
-        <p className="max-w-2xl text-lg text-muted-foreground">{siteConfig.description}</p>
-        <div className="flex flex-wrap gap-3">
-          <Button asChild size="lg">
-            <Link href="/login">Get started</Link>
-          </Button>
-          <Button asChild size="lg" variant="outline">
-            <Link href="#how-it-works">See how it works</Link>
-          </Button>
-        </div>
-      </section>
+      <JsonLd data={homeStructuredData()} />
+      <Hero />
+      <SocialProof />
+      <ProblemSolution />
 
-      <section id="how-it-works" className="scroll-mt-16 border-t bg-muted/40">
-        <div className="mx-auto max-w-6xl px-4 py-16">
-          <h2 className="mb-8 text-2xl font-semibold tracking-tight">How it works</h2>
-          <ol className="grid gap-4 md:grid-cols-3">
-            {steps.map((step, index) => (
-              <li key={step.title}>
-                <Card className="h-full">
-                  <CardHeader>
-                    <span className="text-sm font-medium text-muted-foreground">
-                      Step {index + 1}
-                    </span>
-                    <CardTitle>{step.title}</CardTitle>
-                    <CardDescription>{step.description}</CardDescription>
-                  </CardHeader>
-                </Card>
-              </li>
-            ))}
-          </ol>
-        </div>
-      </section>
+      <Section labelledBy="how-title" className="bg-white">
+        <SectionHeading
+          id="how-title"
+          eyebrow="How it works"
+          title="Three steps from raw clip to finished post"
+          intro="No timeline, no keyframes, no export settings. This is the workflow Postframe is being built around."
+        />
+        <Steps />
+        <Link href="/how-it-works" className={moreLink}>
+          More about how it works <span aria-hidden="true">→</span>
+        </Link>
+      </Section>
 
-      <section id="features" className="scroll-mt-16 border-t">
-        <div className="mx-auto max-w-6xl px-4 py-16">
-          <h2 className="mb-8 text-2xl font-semibold tracking-tight">
-            Built for small businesses and creators
-          </h2>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {features.map((feature) => (
-              <Card key={feature.title}>
-                <CardHeader>
-                  <CardTitle>{feature.title}</CardTitle>
-                  <CardDescription>{feature.description}</CardDescription>
-                </CardHeader>
-              </Card>
-            ))}
-          </div>
-        </div>
-      </section>
+      <Section labelledBy="showcase-title">
+        <SectionHeading
+          id="showcase-title"
+          eyebrow="Before and after"
+          title="From everyday footage to a video made for the feed"
+          intro="The same clip, before and after the planned editing steps: tightened, reframed, captioned and branded."
+        />
+        <Showcase />
+      </Section>
+
+      <Section labelledBy="features-title" className="bg-white">
+        <SectionHeading
+          id="features-title"
+          eyebrow="Features"
+          title="Everything a short marketing video needs"
+          intro="Each capability is labelled honestly. Video features are planned and in development; nothing here is available until it says so."
+        />
+        <FeatureGrid features={VIDEO_FEATURES} />
+        <Link href="/features" className={moreLink}>
+          See all features and what is available now <span aria-hidden="true">→</span>
+        </Link>
+      </Section>
+
+      <Section labelledBy="templates-title">
+        <SectionHeading
+          id="templates-title"
+          eyebrow="Styles"
+          title="Start with a style made for your goal"
+          intro="Three launch styles are planned. Each one decides how captions, headlines, music and your branding look."
+        />
+        <Templates />
+      </Section>
+
+      <Section labelledBy="audience-title" className="bg-white">
+        <SectionHeading
+          id="audience-title"
+          eyebrow="Who it is for"
+          title="For people who sell, not people who edit"
+        />
+        <Audiences />
+      </Section>
+
+      <Section labelledBy="pricing-title">
+        <SectionHeading id="pricing-title" eyebrow="Pricing" title="Pricing is being finalised" />
+        <PricingTeaser />
+      </Section>
+
+      <Section labelledBy="faq-title" className="bg-white">
+        <SectionHeading
+          id="faq-title"
+          eyebrow="FAQ"
+          title="Questions, answered plainly"
+          intro="Where something is not decided or built yet, we say so."
+        />
+        <Faq />
+      </Section>
+
+      <FinalCta />
     </>
   );
 }

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isCommonPassword } from './common-passwords.js';
 import { USER_ROLES } from './roles.js';
 
 /**
@@ -16,6 +17,54 @@ export const loginRequestSchema = z.strictObject({
   password: z.string().min(1).max(128),
 });
 export type LoginRequest = z.infer<typeof loginRequestSchema>;
+
+/** Rules for choosing a password. Length and guessability only, no required symbols. */
+export const newPasswordSchema = z
+  .string()
+  .min(12, { error: 'Use at least 12 characters.', abort: true })
+  .max(128, { error: 'Use at most 128 characters.', abort: true })
+  .refine((password) => !isCommonPassword(password), {
+    error: 'This password is too common. Choose one that is harder to guess.',
+  });
+
+export const registerRequestSchema = z.strictObject({
+  name: z
+    .string()
+    .trim()
+    .min(1)
+    .max(120)
+    .regex(/^\P{Cc}*$/u, { error: 'Contains characters that are not allowed.' })
+    .optional(),
+  email: emailSchema,
+  password: newPasswordSchema,
+});
+export type RegisterRequest = z.infer<typeof registerRequestSchema>;
+
+/** For requests that send an email: a new verification link or a reset link. */
+export const emailRequestSchema = z.strictObject({ email: emailSchema });
+export type EmailRequest = z.infer<typeof emailRequestSchema>;
+
+/** Only capped here: a malformed token gets the same answer as an expired one. */
+const linkTokenSchema = z.string().min(1).max(200);
+
+export const verifyEmailRequestSchema = z.strictObject({
+  token: linkTokenSchema,
+  password: loginRequestSchema.shape.password,
+});
+export type VerifyEmailRequest = z.infer<typeof verifyEmailRequestSchema>;
+
+export const resetPasswordRequestSchema = z.strictObject({
+  token: linkTokenSchema,
+  password: newPasswordSchema,
+});
+export type ResetPasswordRequest = z.infer<typeof resetPasswordRequestSchema>;
+
+/**
+ * The one answer to every request that may send an email. It must not depend on
+ * whether the address has an account.
+ */
+export const EMAIL_REQUEST_ACCEPTED =
+  'If this address can receive an email from us, it is on its way.';
 
 export const currentUserSchema = z.object({
   id: z.uuid(),
@@ -43,7 +92,7 @@ export const API_ERROR_CODES = {
   validationFailed: 'VALIDATION_FAILED',
   invalidCredentials: 'INVALID_CREDENTIALS',
   unauthenticated: 'UNAUTHENTICATED',
-  emailNotVerified: 'EMAIL_NOT_VERIFIED',
+  invalidLink: 'INVALID_OR_EXPIRED_LINK',
   forbidden: 'FORBIDDEN',
   rateLimited: 'RATE_LIMITED',
   authUnavailable: 'AUTH_UNAVAILABLE',
