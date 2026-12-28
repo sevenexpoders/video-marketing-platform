@@ -1,29 +1,30 @@
+import { LogIn } from 'lucide-react';
 import { Suspense } from 'react';
+import { AuthCard } from '@/components/auth/auth-card';
 import { AuthLinks, FormNotice } from '@/components/auth/form-parts';
 import { LoginForm } from '@/components/auth/login-form';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { accountPageMetadata } from '../account-page-metadata';
 
 export const metadata = accountPageMetadata('Sign in');
 
 export default function LoginPage({ searchParams }: PageProps<'/login'>) {
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Sign in</CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-6">
-        <Suspense fallback={<p className="text-muted-foreground">Loading…</p>}>
-          <LoginFormWithNext searchParams={searchParams} />
-        </Suspense>
-        <AuthLinks
-          links={[
-            { href: '/forgot-password', label: 'Forgot your password?' },
-            { href: '/register', label: 'New here? Create an account' },
-          ]}
-        />
-      </CardContent>
-    </Card>
+    <AuthCard
+      eyebrow="Welcome back"
+      icon={<LogIn aria-hidden="true" />}
+      title="Sign in"
+      description="Good to see you again. Enter your email and password."
+    >
+      <Suspense fallback={<p className="text-muted-foreground">Loading…</p>}>
+        <LoginFormWithNext searchParams={searchParams} />
+      </Suspense>
+      <AuthLinks
+        links={[
+          { href: '/forgot-password', label: 'Forgot your password?' },
+          { href: '/register', label: 'New here? Create an account' },
+        ]}
+      />
+    </AuthCard>
   );
 }
 

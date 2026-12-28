@@ -1,0 +1,133 @@
+/*
+ * Account pages: the "viewfinder" look. Builds on marketing.css, which the
+ * auth layout also imports (pf-gradient, pf-cta, pf-hero-bg, pf-grid,
+ * pf-glass, pf-word, pf-person-*). No JavaScript drives any of it, and every
+ * animation stops for visitors who prefer reduced motion.
+ */
+
+/* Camera-viewfinder corner brackets around an element, like the logo mark. */
+.pf-viewfinder::before {
+  --c: rgb(255 255 255 / 0.45);
+  --l: 26px;
+  --w: 2px;
+  content: '';
+  position: absolute;
+  inset: -14px;
+  pointer-events: none;
+  background:
+    linear-gradient(var(--c), var(--c)) top left / var(--l) var(--w),
+    linear-gradient(var(--c), var(--c)) top left / var(--w) var(--l),
+    linear-gradient(var(--c), var(--c)) top right / var(--l) var(--w),
+    linear-gradient(var(--c), var(--c)) top right / var(--w) var(--l),
+    linear-gradient(var(--c), var(--c)) bottom left / var(--l) var(--w),
+    linear-gradient(var(--c), var(--c)) bottom left / var(--w) var(--l),
+    linear-gradient(var(--c), var(--c)) bottom right / var(--l) var(--w),
+    linear-gradient(var(--c), var(--c)) bottom right / var(--w) var(--l);
+  background-repeat: no-repeat;
+}
+
+/* Clapperboard stripes over the signature gradient, across the card's top. */
+.pf-slate {
+  background-image:
+    repeating-linear-gradient(-45deg, rgb(255 255 255 / 0.85) 0 10px, transparent 10px 20px),
+    linear-gradient(115deg, #6a3df0 0%, #9a3bc7 50%, #d63a5e 100%);
+}
+
+/* The vertical frame in the edit-suite illustration. */
+.pf-auth-scene {
+  background:
+    radial-gradient(70% 45% at 50% 38%, #f6c79a 0%, transparent 60%),
+    radial-gradient(90% 60% at 20% 10%, #ff9a7a 0%, transparent 60%),
+    linear-gradient(180deg, #7a4cc9 0%, #3b2a7a 55%, #161433 100%);
+}
+/* Rule-of-thirds guides over the frame. */
+.pf-thirds {
+  background-image:
+    linear-gradient(
+      90deg,
+      transparent calc(33.33% - 0.5px),
+      rgb(255 255 255 / 0.22) 0 calc(33.33% + 0.5px),
+      transparent 0 calc(66.66% - 0.5px),
+      rgb(255 255 255 / 0.22) 0 calc(66.66% + 0.5px),
+      transparent 0
+    ),
+    linear-gradient(
+      180deg,
+      transparent calc(33.33% - 0.5px),
+      rgb(255 255 255 / 0.22) 0 calc(33.33% + 0.5px),
+      transparent 0 calc(66.66% - 0.5px),
+      rgb(255 255 255 / 0.22) 0 calc(66.66% + 0.5px),
+      transparent 0
+    );
+}
+
+/* Timeline: kept clips on the gradient, cut pauses hatched. */
+.pf-clip {
+  background-image: linear-gradient(115deg, rgb(106 61 240 / 0.85), rgb(214 58 94 / 0.85));
+}
+.pf-cut {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgb(255 138 160 / 0.35) 0 4px,
+    transparent 4px 8px
+  );
+  outline: 1px dashed rgb(255 138 160 / 0.45);
+  outline-offset: -1px;
+}
+
+/* The playhead sweeps across the timeline: the wrapper is as wide as the
+   track, so translating it by 100% moves its left edge to the end. */
+.pf-playhead {
+  animation: pf-playhead 6s linear infinite;
+}
+.pf-rec {
+  animation: pf-rec 1.6s ease-in-out infinite;
+}
+/* The auto-edit steps light up one after another. */
+.pf-step {
+  opacity: 0.45;
+  animation: pf-step 6s ease-in-out infinite;
+  animation-delay: calc(var(--i) * 1.4s);
+}
+
+@keyframes pf-playhead {
+  from {
+    translate: 0 0;
+  }
+  to {
+    translate: 100% 0;
+  }
+}
+@keyframes pf-rec {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.25;
+  }
+}
+@keyframes pf-step {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  12%,
+  70% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pf-playhead,
+  .pf-rec,
+  .pf-step {
+    animation: none;
+  }
+  .pf-playhead {
+    translate: 40% 0;
+  }
+  .pf-step {
+    opacity: 1;
+  }
+}

@@ -1,9 +1,9 @@
 'use client';
 
 import { useActionState } from 'react';
-import { Button } from '@/components/ui/button';
 import { type AccountFormState, registerAccount } from '@/lib/auth/account-actions';
-import { Field, FormError, PASSWORD_HINT } from './form-parts';
+import { Field, FormError, PASSWORD_HINT, SubmitButton } from './form-parts';
+import { PasswordField } from './password-field';
 
 export function RegisterForm() {
   const [state, action, pending] = useActionState<AccountFormState, FormData>(registerAccount, {});
@@ -27,10 +27,9 @@ export function RegisterForm() {
         defaultValue={state.values?.email}
         error={state.fieldErrors?.email}
       />
-      <Field
+      <PasswordField
         id="password"
         label="Password"
-        type="password"
         autoComplete="new-password"
         required
         minLength={12}
@@ -39,9 +38,9 @@ export function RegisterForm() {
         error={state.fieldErrors?.password}
       />
       <FormError>{state.error}</FormError>
-      <Button type="submit" size="lg" className="w-full" disabled={pending}>
-        {pending ? 'Creating account…' : 'Create account'}
-      </Button>
+      <SubmitButton pending={pending} pendingLabel="Creating account…">
+        Create account
+      </SubmitButton>
     </form>
   );
 }

@@ -1,13 +1,12 @@
 'use client';
 
 import { useActionState } from 'react';
-import { Button } from '@/components/ui/button';
 import {
   type AccountFormState,
   requestPasswordReset,
   resendVerificationEmail,
 } from '@/lib/auth/account-actions';
-import { Field, FormError, FormNotice } from './form-parts';
+import { Field, FormError, FormNotice, SubmitButton } from './form-parts';
 
 const ACTIONS = {
   'resend-verification': resendVerificationEmail,
@@ -36,9 +35,9 @@ export function EmailRequestForm({ kind, submitLabel }: EmailRequestFormProps) {
       />
       <FormError>{state.error}</FormError>
       <FormNotice>{state.notice}</FormNotice>
-      <Button type="submit" size="lg" className="w-full" disabled={pending}>
-        {pending ? 'Sending…' : submitLabel}
-      </Button>
+      <SubmitButton pending={pending} pendingLabel="Sending…">
+        {submitLabel}
+      </SubmitButton>
     </form>
   );
 }

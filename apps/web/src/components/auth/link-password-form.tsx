@@ -2,7 +2,6 @@
 
 import Link from 'next/link';
 import { type FormEvent, useState, useTransition } from 'react';
-import { Button } from '@/components/ui/button';
 import {
   type AccountFormState,
   type LinkSubmission,
@@ -10,7 +9,8 @@ import {
   verifyEmail,
 } from '@/lib/auth/account-actions';
 import { MESSAGES } from '@/lib/auth/api-errors';
-import { Field, FormError, PASSWORD_HINT } from './form-parts';
+import { FormError, PASSWORD_HINT, SubmitButton } from './form-parts';
+import { PasswordField } from './password-field';
 import { useFragmentToken } from './use-fragment-token';
 
 const ACTIONS = { 'verify-email': verifyEmail, 'reset-password': resetPassword } as const;
@@ -57,7 +57,10 @@ export function LinkPasswordForm({ kind }: { kind: keyof typeof ACTIONS }) {
           address bar as soon as it opens, so reloading the page cannot reuse it. Open the link in
           your email again, or ask for a new one.
         </FormError>
-        <Link href={copy.retryHref} className="text-sm underline underline-offset-4">
+        <Link
+          href={copy.retryHref}
+          className="text-sm font-medium text-brand-violet underline underline-offset-4"
+        >
           {copy.retryLabel}
         </Link>
       </div>
@@ -77,10 +80,9 @@ export function LinkPasswordForm({ kind }: { kind: keyof typeof ACTIONS }) {
 
   return (
     <form onSubmit={submit} className="space-y-4" noValidate>
-      <Field
+      <PasswordField
         id="password"
         label={copy.label}
-        type="password"
         autoComplete={copy.autoComplete}
         required
         maxLength={128}
@@ -89,13 +91,16 @@ export function LinkPasswordForm({ kind }: { kind: keyof typeof ACTIONS }) {
       />
       <FormError>{state.error}</FormError>
       {state.error === MESSAGES.invalidLink ? (
-        <Link href={copy.retryHref} className="text-sm underline underline-offset-4">
+        <Link
+          href={copy.retryHref}
+          className="text-sm font-medium text-brand-violet underline underline-offset-4"
+        >
           {copy.retryLabel}
         </Link>
       ) : null}
-      <Button type="submit" size="lg" className="w-full" disabled={pending}>
-        {pending ? copy.pending : copy.submit}
-      </Button>
+      <SubmitButton pending={pending} pendingLabel={copy.pending}>
+        {copy.submit}
+      </SubmitButton>
     </form>
   );
 }
