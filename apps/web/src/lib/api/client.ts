@@ -83,12 +83,23 @@ export type ApiHealth =
   | { reachable: true; httpStatus: number; health: HealthResponse }
   | { reachable: false; error: string };
 
-/** Reads /api/health/ready. A 503 still carries per-dependency details. */
+/**
+ * Reads /api/health/ready, which needs the internal secret (apiFetch sends it).
+ * A 503 still carries per-dependency details. Any other reply, e.g. 403 when
+ * the secret is missing or wrong, is not a health report: the API counts as
+ * unavailable.
+ */
 export async function getApiHealth(baseUrl?: string): Promise<ApiHealth> {
   try {
     const res = await apiFetch('/health/ready', baseUrl ? { baseUrl } : {});
-    const health = (await res.json()) as HealthResponse;
-    return { reachable: true, httpStatus: res.status, health };
+    if (res.status !== 200 && res.status !== 503) {
+      return { reachable: false, error: `API answered ${res.status} instead of a health report` };
+    }
+    const health = (await res.json()) as Partial<HealthResponse> | null;
+    if (typeof health?.details !== 'object' || health.details === null) {
+      return { reachable: false, error: 'API answered without a health report' };
+    }
+    return { reachable: true, httpStatus: res.status, health: health as HealthResponse };
   } catch (error) {
     return { reachable: false, error: error instanceof Error ? error.message : String(error) };
   }

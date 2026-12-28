@@ -90,7 +90,7 @@ export const envSchema = z
     BREVO_API_KEY: z.string().trim().min(1).optional(),
     /**
      * Shared secret the Next.js server sends with every request. When set,
-     * every route but the health checks refuses requests without it, and only
+     * every route but the liveness check refuses requests without it, and only
      * requests with it may name the visitor's address. Required whenever HOST
      * is not a loopback address, in every NODE_ENV. Secret.
      */

@@ -20,7 +20,7 @@ const digest = (value: string): Buffer => createHash('sha256').update(value).dig
  *
  * With INTERNAL_API_SECRET set, a request must carry it in the
  * x-vmp-internal-secret header, except on routes marked @OpenToHosting()
- * (the health checks). Only such a request may name the visitor's address in
+ * (only the liveness check). Only such a request may name the visitor's address in
  * x-vmp-client-ip, which then becomes `request.ip` for the rate limits.
  * Without a valid secret that header is never believed.
  *

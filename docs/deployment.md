@@ -22,7 +22,9 @@ Browser ──https──▶ Vercel: Next.js (pages, Server Actions, session coo
   SameSite=Lax) belongs to the web app's own address, so no cross-site cookie or CORS is needed.
 - The API has a public address, because Vercel's servers have no fixed one. It therefore answers
   only requests that carry `INTERNAL_API_SECRET` (403 `INTERNAL_REQUEST_REQUIRED` otherwise). The
-  exceptions are `GET /api/health/live` and `GET /api/health/ready`, for the host's health checks.
+  only exception is `GET /api/health/live`, for the host's health check. `GET /api/health/ready`
+  needs the secret too: a failed check carries the database's and Redis's own error text, host
+  names included. The web app's `/status` page sends the secret and shows only up or down.
 - The API believes `x-vmp-client-ip` only on a request with the right secret, so the rate limits
   count each visitor apart and nobody else can claim an address.
 - The Python worker is not needed for accounts: nothing in sign-up, sign-in or password reset uses
@@ -121,12 +123,12 @@ persistent Redis and database connections). It does not run as a Vercel or other
 function. Use an always-on Node.js service; sleeping free tiers are too slow to wake for the web
 app's 5-15 second timeouts.
 
-| Step         | Command                                                                                           |
-| ------------ | ------------------------------------------------------------------------------------------------- |
-| Build        | `npm ci && npm run build -w @vmp/shared && npm run build -w @vmp/api`                             |
-| Start        | `npm run start:prod -w @vmp/api`                                                                  |
-| Health check | `GET /api/health/live` (no dependencies; `/ready` also checks DB and Redis)                       |
-| Migrations   | `npm run prisma:migrate:deploy -w @vmp/api`, with `DIRECT_URL` set; run by hand, once per release |
+| Step         | Command                                                                                            |
+| ------------ | -------------------------------------------------------------------------------------------------- |
+| Build        | `npm ci && npm run build -w @vmp/shared && npm run build -w @vmp/api`                              |
+| Start        | `npm run start:prod -w @vmp/api`                                                                   |
+| Health check | `GET /api/health/live` (no dependencies, no secret; `/ready` checks DB and Redis, secret required) |
+| Migrations   | `npm run prisma:migrate:deploy -w @vmp/api`, with `DIRECT_URL` set; run by hand, once per release  |
 
 ### Environment variables (the host's secret settings)
 
@@ -188,11 +190,13 @@ Safe checks that create nothing and send nothing:
 
 ```sh
 curl -s https://<api-host>/api/health/live          # 200 {"status":"ok",...}
-curl -s https://<api-host>/api/health/ready         # 200, database and redis "up"
+curl -s https://<api-host>/api/health/ready         # 403 INTERNAL_REQUEST_REQUIRED (secret required)
 curl -s https://<api-host>/api/auth/me              # 403 INTERNAL_REQUEST_REQUIRED
 curl -s https://postframe-eight.vercel.app/robots.txt  # allows crawling; names the sitemap only when indexing is on
 curl -sI https://postframe-eight.vercel.app/ | grep -i x-robots-tag  # "noindex" while indexing is off
 ```
 
-Then `/status` on the web app should show the API as operational. Account flows with real emails
+Then `/status` on the web app should show the API, the database and the job queue as operational:
+it is the readiness check, made with the secret. Do not put the secret on a command line to test
+`/ready` by hand; it would stay in the shell history. Account flows with real emails
 are tested by hand; see [authentication.md](authentication.md).

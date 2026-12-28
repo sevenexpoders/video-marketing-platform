@@ -51,6 +51,82 @@ describe('getApiHealth', () => {
   });
 });
 
+describe('getApiHealth and the internal secret', () => {
+  const SECRET = 'web-internal-secret-canary-0123456789abcdef';
+  let server: Server | undefined;
+
+  afterEach(async () => {
+    vi.unstubAllEnvs();
+    await new Promise((resolve) => (server ? server.close(resolve) : resolve(undefined)));
+    server = undefined;
+  });
+
+  /**
+   * An API on this computer that, like the real one, answers readiness only
+   * with the right secret, and records what reached it.
+   */
+  async function guardedApi() {
+    const received: { url?: string; secret?: string | string[] }[] = [];
+    server = createServer((req, res) => {
+      received.push({ url: req.url, secret: req.headers['x-vmp-internal-secret'] });
+      res.setHeader('Content-Type', 'application/json');
+      if (req.headers['x-vmp-internal-secret'] !== SECRET) {
+        res.statusCode = 403;
+        res.end(JSON.stringify({ statusCode: 403, code: 'INTERNAL_REQUEST_REQUIRED' }));
+        return;
+      }
+      res.end(JSON.stringify({ status: 'ok', details: { database: { status: 'up' } } }));
+    });
+    await new Promise<void>((resolve) => server!.listen(0, '127.0.0.1', resolve));
+    return { origin: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, received };
+  }
+
+  /** getApiHealth as the /status page calls it: no arguments, settings from the environment. */
+  async function statusPageCheck(env: { API_INTERNAL_URL: string; INTERNAL_API_SECRET?: string }) {
+    vi.stubEnv('API_INTERNAL_URL', env.API_INTERNAL_URL);
+    if (env.INTERNAL_API_SECRET) vi.stubEnv('INTERNAL_API_SECRET', env.INTERNAL_API_SECRET);
+    vi.resetModules();
+    const { getApiHealth: fresh } = await import('./client');
+    return fresh();
+  }
+
+  it('sends the secret with the readiness check, so /status gets the report', async () => {
+    const api = await guardedApi();
+    const result = await statusPageCheck({
+      API_INTERNAL_URL: api.origin,
+      INTERNAL_API_SECRET: SECRET,
+    });
+    expect(result).toEqual({
+      reachable: true,
+      httpStatus: 200,
+      health: { status: 'ok', details: { database: { status: 'up' } } },
+    });
+    expect(api.received).toEqual([{ url: '/api/health/ready', secret: SECRET }]);
+  });
+
+  it('reports the API unavailable, without throwing, when the secret is missing or wrong', async () => {
+    for (const INTERNAL_API_SECRET of [undefined, 'a-different-secret-0123456789abcdef-xyz']) {
+      const api = await guardedApi();
+      const result = await statusPageCheck({ API_INTERNAL_URL: api.origin, INTERNAL_API_SECRET });
+      expect(result).toEqual({
+        reachable: false,
+        error: 'API answered 403 instead of a health report',
+      });
+      await new Promise((resolve) => server!.close(resolve));
+      server = undefined;
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('reports the API unavailable for a reply that is not a health report', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ status: 'ok' })));
+    await expect(getApiHealth('http://api:4000')).resolves.toEqual({
+      reachable: false,
+      error: 'API answered without a health report',
+    });
+  });
+});
+
 describe('internalHeaders', () => {
   const SECRET = 'web-internal-secret-canary-0123456789abcdef';
   const env = { API_INTERNAL_URL: 'https://api.example.com', INTERNAL_API_SECRET: SECRET };

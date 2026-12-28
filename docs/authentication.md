@@ -152,9 +152,9 @@ change their account.
 ## Adding an API route
 
 Every route needs a signed-in user unless it has `@Public()`. With `INTERNAL_API_SECRET` set, every
-route also needs the internal secret unless it has `@OpenToHosting()`, which only the two health
-checks have; `apps/api/test/internal-request.e2e-spec.ts` lists them and fails when another one
-appears. Use `@Roles(['ADMIN'])` for admin
+route also needs the internal secret unless it has `@OpenToHosting()`, which only the liveness
+check (`GET /api/health/live`) has; `apps/api/test/internal-request.e2e-spec.ts` lists it and fails
+when another one appears. Use `@Roles(['ADMIN'])` for admin
 routes. `apps/api/test/route-access.e2e-spec.ts` lists the approved public routes and fails when
 another one appears.
 
@@ -219,7 +219,7 @@ keys under it, so never set that prefix on a real server.
   cannot see who connected to it, so `TRUSTED_PROXY_COUNT` is safe only under this condition.
 - The API is either private (`HOST` a loopback address, Next.js on the same machine) or public with
   `INTERNAL_API_SECRET` set in both apps. With the secret, the API refuses every request without it
-  (403 `INTERNAL_REQUEST_REQUIRED`) except the health checks, and believes the visitor's address
+  (403 `INTERNAL_REQUEST_REQUIRED`) except the liveness check, and believes the visitor's address
   (`x-vmp-client-ip`) only from requests that carry it. See [deployment.md](deployment.md).
 - The reverse proxy sets `X-Forwarded-For`, and passes the public host name on in `Host` or
   `X-Forwarded-Host` (Next.js compares it with `Origin`).

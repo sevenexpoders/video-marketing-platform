@@ -1,6 +1,6 @@
 /**
  * INTERNAL_API_SECRET: with it set, only requests that carry it reach the API
- * (the health checks aside), and only they may name the visitor's address.
+ * (the liveness check aside), and only they may name the visitor's address.
  * Fake database; Redis points at an unused port, so limits count in memory
  * (NODE_ENV=development).
  */
@@ -20,7 +20,7 @@ const PASSWORD = 'correct-horse-battery-staple';
 const WRONG = 'wrong-password-hunter2';
 const { secret: SECRET_HEADER, clientIp: CLIENT_IP_HEADER } = INTERNAL_REQUEST_HEADERS;
 
-const APPROVED_OPEN_TO_HOSTING = ['GET /health/live', 'GET /health/ready'];
+const APPROVED_OPEN_TO_HOSTING = ['GET /health/live'];
 
 let nextIp = 1;
 const newIp = () => `198.51.100.${nextIp++}`;
@@ -95,20 +95,52 @@ describe('With INTERNAL_API_SECRET set', () => {
     await app?.close();
   });
 
-  it('opens only the approved health checks to callers without the secret', () => {
+  it('opens only the liveness check to callers without the secret', () => {
     const open = routesOf(app).filter(({ openToHosting }) => openToHosting);
     expect(open.map(({ method, path }) => `${method} ${path}`).toSorted()).toEqual(
       APPROVED_OPEN_TO_HOSTING,
     );
   });
 
-  it('answers the health checks without the secret', async () => {
+  it('answers the liveness check without the secret', async () => {
     await request(server()).get('/api/health/live').expect(200);
     await request(server()).get('/api/health/live').set(SECRET_HEADER, 'wrong').expect(200);
-    // Redis is unreachable here, so readiness is 503, but it is not refused.
-    const ready = await request(server()).get('/api/health/ready');
+  });
+
+  it('refuses the readiness check without the right secret, revealing nothing about dependencies', async () => {
+    for (const secret of [null, '', 'wrong', SECRET.slice(0, -1), SECRET.toUpperCase()]) {
+      const req = request(server()).get('/api/health/ready');
+      if (secret !== null) req.set(SECRET_HEADER, secret);
+      const res = await req;
+      expect({ secret, status: res.status, code: res.body.code }).toEqual({
+        secret,
+        status: 403,
+        code: 'INTERNAL_REQUEST_REQUIRED',
+      });
+      // Only the refusal: no health result, no dependency names or error text.
+      expect(res.body.details).toBeUndefined();
+      expect(res.body.error).toBe('Forbidden');
+      expect(Object.keys(res.body).toSorted()).toEqual([
+        'code',
+        'error',
+        'message',
+        'path',
+        'requestId',
+        'statusCode',
+        'timestamp',
+      ]);
+      expect(res.text).not.toMatch(/database|redis|prisma|ECONNREFUSED|reach|127\.0\.0\.1/i);
+    }
+  });
+
+  it("answers the readiness check with the secret, with each dependency's state", async () => {
+    // Redis is unreachable here (unused port): readiness reports it down, with
+    // details, to the web server only.
+    const ready = await request(server()).get('/api/health/ready').set(SECRET_HEADER, SECRET);
     expect(ready.status).toBe(503);
     expect(ready.body.code).toBeUndefined();
+    expect(ready.body.details.database.status).toBe('up');
+    expect(ready.body.details.redis.status).toBe('down');
   });
 
   it('refuses every other route without the secret, before any work', async () => {

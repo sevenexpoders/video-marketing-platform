@@ -98,7 +98,7 @@ export const API_ERROR_CODES = {
   authUnavailable: 'AUTH_UNAVAILABLE',
   /**
    * The request did not carry the internal API secret. Only the Next.js server
-   * may call the API (health checks aside). Answered with 403, not 401, so the
+   * may call the API (the liveness check aside). Answered with 403, not 401, so the
    * web app treats it as a fault and not as a signed-out visitor.
    */
   internalRequestRequired: 'INTERNAL_REQUEST_REQUIRED',
