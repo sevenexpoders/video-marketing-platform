@@ -1,5 +1,7 @@
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { apiFetch, getApiHealth } from './client';
+import { ApiError, apiFetch, getApiHealth, internalHeaders } from './client';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -46,5 +48,155 @@ describe('getApiHealth', () => {
       reachable: false,
       error: 'API unreachable at http://api:4000: fetch failed',
     });
+  });
+});
+
+describe('internalHeaders', () => {
+  const SECRET = 'web-internal-secret-canary-0123456789abcdef';
+  const env = { API_INTERNAL_URL: 'https://api.example.com', INTERNAL_API_SECRET: SECRET };
+
+  it('sends the secret to the configured API only', () => {
+    expect(internalHeaders(env, new URL('https://api.example.com/api/auth/me'))).toEqual({
+      'x-vmp-internal-secret': SECRET,
+    });
+    for (const other of [
+      'https://elsewhere.example.com/api/health/ready',
+      'http://api.example.com/api/auth/me',
+      'https://api.example.com:8443/api/auth/me',
+      'https://api.example.com.evil.test/api/auth/me',
+    ]) {
+      expect(internalHeaders(env, new URL(other))).toEqual({});
+    }
+  });
+
+  it('sends no secret when none is configured', () => {
+    const target = new URL('https://api.example.com/api/auth/me');
+    expect(internalHeaders({ API_INTERNAL_URL: env.API_INTERNAL_URL }, target)).toEqual({});
+  });
+
+  it('passes on the visitor address when given one', () => {
+    const target = new URL('https://api.example.com/api/auth/login');
+    expect(internalHeaders(env, target, '203.0.113.7')).toEqual({
+      'X-Forwarded-For': '203.0.113.7',
+      'x-vmp-client-ip': '203.0.113.7',
+      'x-vmp-internal-secret': SECRET,
+    });
+  });
+});
+
+describe('apiFetch headers', () => {
+  it('cannot have the internal headers replaced by a caller', async () => {
+    vi.stubEnv('INTERNAL_API_SECRET', 'web-internal-secret-canary-0123456789abcdef');
+    vi.resetModules();
+    const { apiFetch: freshFetch } = await import('./client');
+    const fetchMock = vi.fn().mockResolvedValue(new Response('{}'));
+    vi.stubGlobal('fetch', fetchMock);
+    await freshFetch('/auth/me', {
+      headers: { 'x-vmp-internal-secret': 'forged', 'x-vmp-client-ip': '1.2.3.4' },
+      clientIp: '203.0.113.7',
+    });
+    const [, init] = fetchMock.mock.calls[0] as [URL, RequestInit];
+    expect(init.headers).toMatchObject({
+      'x-vmp-internal-secret': 'web-internal-secret-canary-0123456789abcdef',
+      'x-vmp-client-ip': '203.0.113.7',
+    });
+    vi.unstubAllEnvs();
+  });
+});
+
+describe('redirects', () => {
+  const SECRET = 'web-internal-secret-canary-0123456789abcdef';
+  let servers: Server[] = [];
+
+  /** A server on this computer that records what reaches it. */
+  async function listen(handler: (req: IncomingMessage, res: ServerResponse) => void) {
+    const received: { method?: string; url?: string; headers: object; body: string }[] = [];
+    const server = createServer((req, res) => {
+      let body = '';
+      req.on('data', (chunk) => (body += chunk));
+      req.on('end', () => {
+        received.push({ method: req.method, url: req.url, headers: req.headers, body });
+        handler(req, res);
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    servers.push(server);
+    return { origin: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, received };
+  }
+
+  /** An "API" that redirects everything to another origin, and that origin. */
+  async function redirectingApi(status: number) {
+    const elsewhere = await listen((_req, res) => res.end('{}'));
+    // localhost, not 127.0.0.1: another origin, as an attacker's would be.
+    const target = elsewhere.origin.replace('127.0.0.1', 'localhost');
+    const api = await listen((_req, res) => {
+      res.writeHead(status, { Location: `${target}/collect` });
+      res.end();
+    });
+    return { api, elsewhere };
+  }
+
+  afterEach(async () => {
+    await Promise.all(servers.map((server) => new Promise((done) => server.close(done))));
+    servers = [];
+    vi.unstubAllEnvs();
+  });
+
+  it.each([301, 302, 303, 307, 308])(
+    'refuses a %i on a GET and sends nothing on',
+    async (status) => {
+      const { api, elsewhere } = await redirectingApi(status);
+      const error = await apiFetch('/health/ready', { baseUrl: api.origin }).catch((e) => e);
+      expect(error).toBeInstanceOf(ApiError);
+      expect(error.status).toBeNull();
+      expect(api.received).toHaveLength(1);
+      expect(elsewhere.received).toHaveLength(0);
+    },
+  );
+
+  it('refuses a redirect of a POST with the secret, the address and a password', async () => {
+    const { api, elsewhere } = await redirectingApi(307);
+    vi.stubEnv('API_INTERNAL_URL', api.origin);
+    vi.stubEnv('INTERNAL_API_SECRET', SECRET);
+    vi.resetModules();
+    const client = await import('./client');
+
+    const error = await client
+      .apiFetch('/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'a@example.test', password: 'password-canary' }),
+        clientIp: '203.0.113.7',
+      })
+      .catch((e) => e);
+
+    expect(error).toBeInstanceOf(client.ApiError);
+    // The API itself got the request, with the secret...
+    expect(api.received).toHaveLength(1);
+    expect(api.received[0]?.headers).toMatchObject({ 'x-vmp-internal-secret': SECRET });
+    // ...and nothing went to the address it pointed at.
+    expect(elsewhere.received).toHaveLength(0);
+    expect(error.message).not.toContain(SECRET);
+    expect(error.message).not.toContain('password-canary');
+  });
+
+  it('cannot be told to follow redirects by a caller', async () => {
+    const { api, elsewhere } = await redirectingApi(302);
+    const error = await apiFetch('/auth/me', { baseUrl: api.origin, redirect: 'follow' }).catch(
+      (e) => e,
+    );
+    expect(error).toBeInstanceOf(ApiError);
+    expect(elsewhere.received).toHaveLength(0);
+  });
+
+  it('refuses a redirect within the API origin too', async () => {
+    const api = await listen((req, res) => {
+      if (req.url === '/api/auth/me') {
+        res.writeHead(302, { Location: '/api/elsewhere' });
+        res.end();
+      } else res.end('{}');
+    });
+    await expect(apiFetch('/auth/me', { baseUrl: api.origin })).rejects.toBeInstanceOf(ApiError);
+    expect(api.received.map(({ url }) => url)).toEqual(['/api/auth/me']);
   });
 });

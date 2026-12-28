@@ -151,7 +151,10 @@ change their account.
 
 ## Adding an API route
 
-Every route needs a signed-in user unless it has `@Public()`. Use `@Roles(['ADMIN'])` for admin
+Every route needs a signed-in user unless it has `@Public()`. With `INTERNAL_API_SECRET` set, every
+route also needs the internal secret unless it has `@OpenToHosting()`, which only the two health
+checks have; `apps/api/test/internal-request.e2e-spec.ts` lists them and fails when another one
+appears. Use `@Roles(['ADMIN'])` for admin
 routes. `apps/api/test/route-access.e2e-spec.ts` lists the approved public routes and fails when
 another one appears.
 
@@ -197,6 +200,7 @@ keys under it, so never set that prefix on a real server.
 | API | `NODE_ENV`            | Required. `production` turns on the strict Redis rule                |
 | API | `HOST`                | Address to listen on. Default `127.0.0.1`                            |
 | API | `TRUST_PROXY`         | Servers whose `X-Forwarded-For` is believed. Empty: none             |
+| API | `INTERNAL_API_SECRET` | Secret the web server must send. Required unless HOST is loopback    |
 | API | `REDIS_KEY_PREFIX`    | First part of rate-limit keys. Default `vmp`                         |
 | API | `WEB_APP_URL`         | Start of the links in emails. Required in production, with https://  |
 | API | `EMAIL_PROVIDER`      | `console` (development), `resend` or `brevo`                         |
@@ -205,17 +209,23 @@ keys under it, so never set that prefix on a real server.
 | API | `MAIL_FROM`           | Sender verified with the provider. Brevo: name at most 70 characters |
 | Web | `WEB_APP_URL`         | The only origin that may submit the forms. Required in production    |
 | Web | `TRUSTED_PROXY_COUNT` | Own reverse proxies in front of the web server. 0: ignore the header |
+| Web | `API_INTERNAL_URL`    | How the web server reaches the API. https:// in production           |
+| Web | `INTERNAL_API_SECRET` | Same value as the API's. Server-side only, never `NEXT_PUBLIC_`      |
 
 ## Production checklist
 
 - HTTPS only: the cookie is `Secure` and named `__Host-vmp_session`.
-- The API and the Next.js server are reachable only from the reverse proxy or from each other, never
-  from the internet. Next.js cannot see who connected to it, so `TRUSTED_PROXY_COUNT` is safe only
-  under this condition.
+- Next.js is reachable only through its reverse proxy (on Vercel: Vercel's own network). Next.js
+  cannot see who connected to it, so `TRUSTED_PROXY_COUNT` is safe only under this condition.
+- The API is either private (`HOST` a loopback address, Next.js on the same machine) or public with
+  `INTERNAL_API_SECRET` set in both apps. With the secret, the API refuses every request without it
+  (403 `INTERNAL_REQUEST_REQUIRED`) except the health checks, and believes the visitor's address
+  (`x-vmp-client-ip`) only from requests that carry it. See [deployment.md](deployment.md).
 - The reverse proxy sets `X-Forwarded-For`, and passes the public host name on in `Host` or
   `X-Forwarded-Host` (Next.js compares it with `Origin`).
-- `TRUST_PROXY` lists the Next.js server. If it or `TRUSTED_PROXY_COUNT` is missing, all visitors
-  share one limit of 30 sign-ins per 15 minutes.
+- The API learns each visitor's address either from `INTERNAL_API_SECRET` requests or, on a private
+  network, from `TRUST_PROXY` listing the Next.js server. Without either, or without
+  `TRUSTED_PROXY_COUNT` in the web app, all visitors share one limit of 30 sign-ins per 15 minutes.
 - With several web servers, set the same `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` on each.
 - `EMAIL_PROVIDER=resend` or `brevo` with a key and a verified sender (for good delivery, a domain
   authenticated with the provider: DKIM and DMARC); `WEB_APP_URL` the same in both apps. With

@@ -57,11 +57,8 @@ async function checkRequest(): Promise<{ trusted: false } | { trusted: true; ip?
 function post(path: string, body: unknown, ip: string | undefined, extra = {}) {
   return apiFetch(path, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(ip ? { 'X-Forwarded-For': ip } : {}),
-      ...extra,
-    },
+    headers: { 'Content-Type': 'application/json', ...extra },
+    ...(ip ? { clientIp: ip } : {}),
     body: JSON.stringify(body),
     // Password hashing takes longer when many people use it at once.
     timeoutMs: 15_000,

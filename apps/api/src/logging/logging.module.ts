@@ -44,6 +44,7 @@ const REDACT = {
   paths: [
     'req.headers.authorization',
     'req.headers.cookie',
+    'req.headers["x-vmp-internal-secret"]',
     'res.headers["set-cookie"]',
     ...['password', 'passwordHash', 'token', 'tokenHash'].flatMap((field) => [field, `*.${field}`]),
   ],

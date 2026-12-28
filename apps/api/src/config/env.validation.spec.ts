@@ -144,3 +144,92 @@ describe('validateEnv', () => {
     }
   });
 });
+
+describe('INTERNAL_API_SECRET', () => {
+  const SECRET = 'a'.repeat(31) + 'secret-canary-0123456789';
+  const production = {
+    ...valid,
+    NODE_ENV: 'production',
+    WEB_APP_URL: 'https://app.example.com',
+    EMAIL_PROVIDER: 'resend',
+    RESEND_API_KEY: 'key',
+    MAIL_FROM: 'App <accounts@example.com>',
+  };
+
+  const PUBLIC_HOSTS = [
+    '0.0.0.0',
+    '::',
+    '10.0.0.5',
+    '127.0.0.2',
+    '::ffff:127.0.0.1',
+    'api.internal',
+    'LOCALHOST',
+  ];
+  const LOOPBACK = ['127.0.0.1', '::1', 'localhost'];
+  const everyEnvironment = [
+    ['development', valid],
+    ['test', { ...valid, NODE_ENV: 'test' }],
+    ['production', production],
+  ] as const;
+
+  it('is optional on the default loopback HOST, as in local development', () => {
+    expect(validateEnv(valid).HOST).toBe('127.0.0.1');
+    expect(validateEnv(valid).INTERNAL_API_SECRET).toBeUndefined();
+  });
+
+  it.each(everyEnvironment)(
+    'is required in %s when the API listens beyond this computer',
+    (_name, base) => {
+      for (const HOST of PUBLIC_HOSTS) {
+        expect(() => validateEnv({ ...base, HOST })).toThrow(/INTERNAL_API_SECRET/);
+        expect(validateEnv({ ...base, HOST, INTERNAL_API_SECRET: SECRET })).toMatchObject({
+          HOST,
+          INTERNAL_API_SECRET: SECRET,
+        });
+      }
+    },
+  );
+
+  it.each(everyEnvironment)(
+    'is not required in %s on a loopback HOST, which nobody else can reach',
+    (_name, base) => {
+      for (const HOST of LOOPBACK) {
+        expect(validateEnv({ ...base, HOST }).INTERNAL_API_SECRET).toBeUndefined();
+      }
+    },
+  );
+
+  it('keeps the other production rules on a public HOST with the secret', () => {
+    const publicApi = { ...production, HOST: '0.0.0.0', INTERNAL_API_SECRET: SECRET };
+    expect(validateEnv(publicApi).HOST).toBe('0.0.0.0');
+    expect(() => validateEnv({ ...publicApi, EMAIL_PROVIDER: 'console' })).toThrow(
+      /EMAIL_PROVIDER/,
+    );
+    expect(() => validateEnv({ ...publicApi, WEB_APP_URL: 'http://app.example.com' })).toThrow(
+      /WEB_APP_URL/,
+    );
+  });
+
+  it('refuses short, empty or header-unsafe secrets, without showing them', () => {
+    for (const bad of [
+      '',
+      'x'.repeat(31),
+      `${SECRET} space`,
+      `${SECRET}\r\nX-Evil: 1`,
+      'é'.repeat(40),
+    ]) {
+      try {
+        validateEnv({ ...valid, INTERNAL_API_SECRET: bad });
+        expect.unreachable();
+      } catch (error) {
+        const message = (error as Error).message;
+        expect(message).toMatch(/INTERNAL_API_SECRET/);
+        if (bad) expect(message).not.toContain(bad);
+      }
+    }
+    expect(validateEnv({ ...valid, INTERNAL_API_SECRET: 'x'.repeat(256) })).toBeTruthy();
+    expect(() => validateEnv({ ...valid, INTERNAL_API_SECRET: 'x'.repeat(257) })).toThrow(
+      /INTERNAL_API_SECRET/,
+    );
+  });
+});

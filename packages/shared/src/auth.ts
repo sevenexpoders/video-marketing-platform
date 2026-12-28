@@ -96,5 +96,29 @@ export const API_ERROR_CODES = {
   forbidden: 'FORBIDDEN',
   rateLimited: 'RATE_LIMITED',
   authUnavailable: 'AUTH_UNAVAILABLE',
+  /**
+   * The request did not carry the internal API secret. Only the Next.js server
+   * may call the API (health checks aside). Answered with 403, not 401, so the
+   * web app treats it as a fault and not as a signed-out visitor.
+   */
+  internalRequestRequired: 'INTERNAL_REQUEST_REQUIRED',
 } as const;
 export type ApiErrorCode = (typeof API_ERROR_CODES)[keyof typeof API_ERROR_CODES];
+
+/**
+ * Headers the Next.js server adds to its API requests (lower case, as Node.js
+ * reports them). The API believes the client address only on a request whose
+ * secret is right.
+ */
+export const INTERNAL_REQUEST_HEADERS = {
+  /** INTERNAL_API_SECRET, shared by the web app and the API. */
+  secret: 'x-vmp-internal-secret',
+  /** The visitor's address, as the Next.js server worked it out. */
+  clientIp: 'x-vmp-client-ip',
+} as const;
+
+/**
+ * Format of INTERNAL_API_SECRET in both apps: 32 to 256 visible ASCII
+ * characters, safe in an HTTP header. `openssl rand -hex 32` makes one.
+ */
+export const INTERNAL_API_SECRET_PATTERN = /^[\x21-\x7e]{32,256}$/;

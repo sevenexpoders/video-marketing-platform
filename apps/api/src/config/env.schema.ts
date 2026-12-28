@@ -1,4 +1,5 @@
 import { isIP } from 'node:net';
+import { INTERNAL_API_SECRET_PATTERN } from '@vmp/shared';
 import { z } from 'zod';
 
 const booleanString = z.enum(['true', 'false']).transform((value) => value === 'true');
@@ -29,6 +30,8 @@ const commaSeparated = z
   );
 
 const LOCAL_HOSTS = ['localhost', '127.0.0.1'];
+/** HOST values that only this computer can connect to. */
+const LOOPBACK_HOSTS = ['localhost', '127.0.0.1', '::1'];
 
 /**
  * Every environment variable the API reads. The app refuses to start when
@@ -85,6 +88,18 @@ export const envSchema = z
     RESEND_API_KEY: z.string().trim().min(1).optional(),
     /** Brevo API key (starts with xkeysib-; an SMTP key does not work). Secret. */
     BREVO_API_KEY: z.string().trim().min(1).optional(),
+    /**
+     * Shared secret the Next.js server sends with every request. When set,
+     * every route but the health checks refuses requests without it, and only
+     * requests with it may name the visitor's address. Required whenever HOST
+     * is not a loopback address, in every NODE_ENV. Secret.
+     */
+    INTERNAL_API_SECRET: z
+      .string()
+      .regex(INTERNAL_API_SECRET_PATTERN, {
+        message: 'must be 32-256 visible ASCII characters, e.g. from `openssl rand -hex 32`',
+      })
+      .optional(),
     /** Sender, e.g. `Video Marketing <accounts@example.com>`. With Brevo, a verified sender. */
     MAIL_FROM: z
       .string()
@@ -104,6 +119,14 @@ export const envSchema = z
       (!env.WEB_APP_URL || (url.protocol !== 'https:' && !LOCAL_HOSTS.includes(url.hostname)))
     ) {
       problem('WEB_APP_URL', 'must be set to an https:// address in production');
+    }
+
+    // An API others can reach needs the secret: without it anyone could call
+    // it directly. Only a loopback HOST keeps out everyone but this computer.
+    // Not tied to NODE_ENV, so a public server started with the wrong
+    // NODE_ENV still cannot run open.
+    if (!env.INTERNAL_API_SECRET && !LOOPBACK_HOSTS.includes(env.HOST)) {
+      problem('INTERNAL_API_SECRET', 'is required unless HOST is a loopback address');
     }
 
     const EMAIL_PROVIDER = env.EMAIL_PROVIDER ?? 'console';

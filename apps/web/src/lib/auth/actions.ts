@@ -41,8 +41,8 @@ export async function signIn(_previous: SignInState, formData: FormData): Promis
         'Content-Type': 'application/json',
         // Lets the API end the session this browser is replacing.
         ...(previousToken ? bearer(previousToken) : {}),
-        ...(ip ? { 'X-Forwarded-For': ip } : {}),
       },
+      ...(ip ? { clientIp: ip } : {}),
       body: JSON.stringify(credentials.data),
       // Hashing takes longer when many people sign in at once.
       timeoutMs: 15_000,

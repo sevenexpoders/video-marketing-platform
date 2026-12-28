@@ -1,3 +1,5 @@
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const TOKEN = 'T'.repeat(43);
@@ -143,6 +145,61 @@ describe('signIn', () => {
     const proxied = await load({ TRUSTED_PROXY_COUNT: '1' });
     await expect(proxied.signIn({}, form(credentials))).rejects.toThrow('REDIRECT');
     expect(sentRequest().headers['X-Forwarded-For']).toBe('203.0.113.7');
+    expect(sentRequest().headers['x-vmp-client-ip']).toBe('203.0.113.7');
+  });
+
+  it('sends the internal secret to the API and never back to the browser', async () => {
+    const secret = 'web-internal-secret-canary-0123456789abcdef';
+    fetchMock.mockResolvedValue(Response.json({ code: 'INVALID_CREDENTIALS' }, { status: 401 }));
+    const { signIn } = await load({ INTERNAL_API_SECRET: secret });
+    const state = await signIn({}, form({ ...credentials, password: 'wrong-password' }));
+    expect(sentRequest().headers['x-vmp-internal-secret']).toBe(secret);
+    expect(JSON.stringify(state)).not.toContain(secret);
+    expect(JSON.stringify(errorLog.mock.calls)).not.toContain(secret);
+  });
+
+  it('treats a redirecting API as unavailable and sends the password nowhere else', async () => {
+    const servers: Server[] = [];
+    const listen = async (handler: Parameters<typeof createServer>[1]) => {
+      const server = createServer(handler);
+      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+      servers.push(server);
+      return (server.address() as AddressInfo).port;
+    };
+    try {
+      const reachedElsewhere: string[] = [];
+      const elsewhere = await listen((req, res) => {
+        reachedElsewhere.push(req.url ?? '');
+        res.end('{}');
+      });
+      const api = await listen((_req, res) => {
+        res.writeHead(307, { Location: `http://localhost:${elsewhere}/collect` });
+        res.end();
+      });
+      vi.unstubAllGlobals(); // the real fetch, against the servers above
+      const { signIn } = await load({ API_INTERNAL_URL: `http://127.0.0.1:${api}` });
+
+      const state = await signIn({}, form(credentials));
+
+      expect(state).toEqual({
+        error: 'Sign-in is temporarily unavailable. Please try again soon.',
+        email: credentials.email,
+      });
+      expect(reachedElsewhere).toEqual([]);
+      expect(jar.set).not.toHaveBeenCalled();
+    } finally {
+      await Promise.all(servers.map((server) => new Promise((done) => server.close(done))));
+    }
+  });
+
+  it('reports an API that refuses this server as unavailable, not as wrong credentials', async () => {
+    const { signIn } = await load();
+    fetchMock.mockResolvedValue(
+      Response.json({ code: 'INTERNAL_REQUEST_REQUIRED' }, { status: 403 }),
+    );
+    const state = await signIn({}, form(credentials));
+    expect(state.error).toMatch(/temporarily unavailable/);
+    expect(jar.set).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -227,6 +284,15 @@ describe('getSession', () => {
     const { getSession } = await load();
     jar.get.mockReturnValue({ value: TOKEN });
     fetchMock.mockResolvedValue(new Response(null, { status: 500 }));
+    await expect(getSession()).rejects.toThrow('Could not check the session');
+  });
+
+  it('does not mistake an API that refuses this server for a sign-out', async () => {
+    const { getSession } = await load();
+    jar.get.mockReturnValue({ value: TOKEN });
+    fetchMock.mockResolvedValue(
+      Response.json({ code: 'INTERNAL_REQUEST_REQUIRED' }, { status: 403 }),
+    );
     await expect(getSession()).rejects.toThrow('Could not check the session');
   });
 });

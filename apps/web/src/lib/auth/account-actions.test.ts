@@ -162,6 +162,8 @@ describe('registerAccount', () => {
       proxied.registerAccount({}, form({ email: 'a@b.co', password: PASSWORD })),
     ).rejects.toThrow('REDIRECT');
     expect(sent().headers['X-Forwarded-For']).toBe('203.0.113.7');
+    expect(sent().headers['x-vmp-client-ip']).toBe('203.0.113.7');
+    expect(sent().headers).not.toHaveProperty('x-vmp-internal-secret');
   });
 });
 

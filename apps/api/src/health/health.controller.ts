@@ -1,9 +1,12 @@
 import { Controller, Get } from '@nestjs/common';
 import { HealthCheck, HealthCheckService } from '@nestjs/terminus';
+import { OpenToHosting } from '../common/auth/open-to-hosting.decorator.js';
 import { Public } from '../common/auth/public.decorator.js';
 import { DatabaseHealthIndicator } from './database.health.js';
 import { RedisHealthIndicator } from './redis.health.js';
 
+/** Open to the hosting platform's health checks: no internal secret needed. */
+@OpenToHosting()
 @Controller('health')
 export class HealthController {
   constructor(
