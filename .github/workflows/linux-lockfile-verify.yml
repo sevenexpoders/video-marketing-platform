@@ -1,0 +1,216 @@
+# One-time verification that the patched package-lock.json installs and builds
+# on real Linux x64, the way Vercel does. Lives only on the temporary branch
+# ci/linux-lockfile-verify: never merge this file into main.
+#
+# No secrets, no database, no Redis, no email, no deployment.
+name: Linux lockfile verification (one-time, do not merge)
+
+# Only a push to this one branch starts it: no pull_request, schedule, tag,
+# manual or main-branch trigger.
+on:
+  push:
+    branches:
+      - ci/linux-lockfile-verify
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-lockfile-verify
+  cancel-in-progress: true
+
+env:
+  EXPECTED_LOCKFILE_SHA256: 5b435c9eebdfe96f967e93a39abb9c049d4edba4a99ca712f283afc05918adba
+
+jobs:
+  verify:
+    # Belt and braces: skip the job if the trigger ever ran on another ref.
+    if: github.ref == 'refs/heads/ci/linux-lockfile-verify'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CI: 'true'
+      NEXT_TELEMETRY_DISABLED: '1'
+      # Non-secret placeholders mirroring the Vercel project's variables, so the
+      # build takes the same path as on Vercel (production, public https address).
+      WEB_APP_URL: https://postframe-ci.example.com
+      API_INTERNAL_URL: https://api.postframe-ci.example.com
+      TRUSTED_PROXY_COUNT: '1'
+    defaults:
+      run:
+        shell: bash # bash --noprofile --norc -eo pipefail {0}
+    steps:
+      # actions/checkout v7.0.1 (signed release commit)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Verify the patched lockfile is the approved one
+        run: |
+          echo "${EXPECTED_LOCKFILE_SHA256}  package-lock.json" | sha256sum --check --strict -
+
+      # actions/setup-node v7.2.0 (signed release commit)
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          package-manager-cache: false # clean install, like a fresh Vercel build
+
+      - name: Environment
+        run: |
+          node -v
+          npm -v
+          uname -sm
+          ldd --version | head -1
+
+      - name: Install (Vercel install command, from the repo root)
+        run: npm ci
+
+      - name: Install left package files untouched
+        run: git diff --exit-code -- package-lock.json package.json apps/*/package.json packages/*/package.json
+
+      - name: Build shared (Vercel build, step 1)
+        run: npm run build -w @vmp/shared
+
+      - name: Build web (Vercel build, step 2)
+        run: npm run build -w @vmp/web 2>&1 | tee "$RUNNER_TEMP/web-build.log"
+
+      - name: Build output and SWC fallback check
+        run: |
+          test -f apps/web/.next/BUILD_ID
+          echo "PASS Next build output present"
+          if grep -Eiq "Attempted to load @next/swc|Failed to load SWC|using wasm" "$RUNNER_TEMP/web-build.log"; then
+            echo "FAIL Next fell back from the native SWC binary"
+            exit 1
+          fi
+          echo "PASS no SWC fallback warnings"
+
+      - name: Native Linux binaries load and work
+        run: |
+          node --input-type=module <<'EOF'
+          import { createRequire } from 'node:module';
+          import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+          import { tmpdir } from 'node:os';
+          import { dirname, join } from 'node:path';
+
+          const root = process.cwd();
+          const fromWeb = createRequire(join(root, 'apps/web/package.json'));
+          const fromVite = createRequire(join(root, 'node_modules/vite/package.json'));
+          // Version of the copy `req` resolves; read from disk because some
+          // packages (lightningcss) do not export ./package.json.
+          const versionOf = (req, name) => {
+            for (let dir = dirname(req.resolve(name)); dir !== dirname(dir); dir = dirname(dir)) {
+              const file = join(dir, 'package.json');
+              if (!existsSync(file)) continue;
+              const pkg = JSON.parse(readFileSync(file, 'utf8'));
+              if (pkg.name === name) return pkg.version;
+            }
+            throw new Error(`no package.json found for ${name}`);
+          };
+          const check = async (name, fn) => {
+            try {
+              console.log(`PASS ${name}: ${await fn()}`);
+            } catch (e) {
+              console.error(`FAIL ${name}: ${e.message}`);
+              process.exitCode = 1;
+            }
+          };
+
+          await check('platform', () => {
+            if (process.platform !== 'linux' || process.arch !== 'x64') {
+              throw new Error(`${process.platform}-${process.arch}`);
+            }
+            return 'linux-x64';
+          });
+
+          for (const [label, req] of [
+            ['lightningcss (Tailwind, 1.32)', fromWeb],
+            ['lightningcss (vite, 1.33)', fromVite],
+          ]) {
+            await check(label, () => {
+              const { transform } = req('lightningcss');
+              const { code } = transform({
+                filename: 't.css',
+                code: Buffer.from('.a{color:#ff0000}'),
+                minify: true,
+              });
+              return `${versionOf(req, 'lightningcss')} -> ${code}`;
+            });
+          }
+
+          await check('Tailwind oxide', () => {
+            const { Scanner } = fromWeb('@tailwindcss/oxide');
+            const scanner = new Scanner({
+              sources: [{ base: join(root, 'apps/web/src'), pattern: '**/*', negated: false }],
+            });
+            const found = scanner.scan();
+            if (!found.length) throw new Error('scanner found no class candidates');
+            return `${found.length} candidates scanned`;
+          });
+
+          await check('Next.js SWC', async () => {
+            const { loadBindings } = fromWeb('next/dist/build/swc/index.js');
+            const bindings = await loadBindings();
+            if (bindings.isWasm) throw new Error('loaded the WASM fallback, not the native binary');
+            const { code } = await bindings.transform('const f = (x: number): number => x * 2;', {
+              filename: 't.ts',
+              jsc: { parser: { syntax: 'typescript' }, target: 'es2022' },
+            });
+            return `native binding, transformed -> ${code.trim()}`;
+          });
+
+          await check('sharp', async () => {
+            const sharp = fromWeb('sharp');
+            const png = await sharp({
+              create: { width: 4, height: 4, channels: 3, background: '#ff0000' },
+            })
+              .png()
+              .toBuffer();
+            const webp = await sharp(png).resize(2).webp().toBuffer();
+            const meta = await sharp(webp).metadata();
+            if (meta.format !== 'webp' || meta.width !== 2) throw new Error(JSON.stringify(meta));
+            return `sharp ${sharp.versions.sharp}, libvips ${sharp.versions.vips}: PNG -> resized WebP`;
+          });
+
+          await check('rolldown', async () => {
+            const { rolldown } = await import('rolldown');
+            const dir = mkdtempSync(join(tmpdir(), 'rolldown-'));
+            writeFileSync(join(dir, 'a.js'), 'export const x = 1 + 1;');
+            writeFileSync(join(dir, 'main.js'), "import { x } from './a.js'; console.log(x);");
+            const bundle = await rolldown({ input: join(dir, 'main.js') });
+            const { output } = await bundle.generate({ format: 'esm' });
+            await bundle.close();
+            return `bundled ${output[0].code.length} bytes`;
+          });
+
+          await check('no Windows binaries installed', () => {
+            for (const p of [
+              'lightningcss-win32-x64-msvc',
+              '@next/swc-win32-x64-msvc',
+              '@img/sharp-win32-x64',
+            ]) {
+              let present = false;
+              try {
+                fromWeb.resolve(p);
+                present = true;
+              } catch (e) {
+                // Only MODULE_NOT_FOUND means absent. Other errors, such as
+                // ERR_PACKAGE_PATH_NOT_EXPORTED from @img/sharp-win32-x64,
+                // mean the package is installed but its entry is not exported.
+                if (e.code !== 'MODULE_NOT_FOUND') present = true;
+              }
+              if (present) throw new Error(`${p} present`);
+            }
+            return 'none';
+          });
+          EOF
+
+      - name: Installed Linux native files (ELF check)
+        run: |
+          find node_modules -path '*linux-x64*' \( -name '*.node' -o -name 'libvips*.so*' \) -print0 \
+            | xargs -0 file
+
+      - name: Working tree unchanged (tracked and untracked)
+        run: |
+          git status --porcelain
+          test -z "$(git status --porcelain)"
+          echo "PASS working tree clean"
