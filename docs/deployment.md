@@ -62,23 +62,57 @@ Add one only if the dashboard settings keep drifting.
 
 ### Environment variables (Vercel → Settings → Environment Variables, Production)
 
-| Variable              | Value                                    | Needed when           | Secret  |
-| --------------------- | ---------------------------------------- | --------------------- | ------- |
-| `WEB_APP_URL`         | `https://postframe-eight.vercel.app`     | Build **and** runtime | No      |
-| `API_INTERNAL_URL`    | `https://<api-host>` (https is required) | Runtime               | No      |
-| `INTERNAL_API_SECRET` | Same value as on the API host            | Runtime               | **Yes** |
-| `TRUSTED_PROXY_COUNT` | `1` (Vercel sets `X-Forwarded-For`)      | Runtime               | No      |
+| Variable                 | Value                                                         | Needed when           | Secret  |
+| ------------------------ | ------------------------------------------------------------- | --------------------- | ------- |
+| `WEB_APP_URL`            | `https://postframe-eight.vercel.app`                          | Build **and** runtime | No      |
+| `API_INTERNAL_URL`       | `https://<api-host>` (https is required)                      | Runtime               | No      |
+| `INTERNAL_API_SECRET`    | Same value as on the API host                                 | Runtime               | **Yes** |
+| `TRUSTED_PROXY_COUNT`    | `1` (Vercel sets `X-Forwarded-For`)                           | Runtime               | No      |
+| `ENABLE_SEARCH_INDEXING` | `false` while Postframe is a preview; `true` at public launch | Build                 | No      |
 
 - Do not set `NODE_ENV`; Next.js and Vercel set it.
 - Never give any of these a `NEXT_PUBLIC_` prefix: that would send them to browsers. The web app
   reads them only in server code (`apps/web/src/lib/env.ts` imports `server-only`).
-- `WEB_APP_URL` must be set **before** the build, because pages are prerendered with it; change it,
-  then redeploy. Without it every page is `noindex` and robots.txt blocks crawlers.
+- `WEB_APP_URL` is needed whether or not the site is indexed: sign-in and the account forms are
+  accepted only from this origin, and it is the address in canonical URLs and social cards. Set it
+  **before** the build, because pages are prerendered with it; change it, then redeploy.
+- `ENABLE_SEARCH_INDEXING` alone decides whether search engines may index the public pages. It
+  defaults to off: missing, `false` or any value other than exactly `true` keeps every page
+  `noindex` (meta tag and `X-Robots-Tag` header) and the sitemap empty. It is read during the
+  build, so changing it needs a new deployment. The build log states the result ("Search indexing:
+  off" or "ON") and warns, without printing the value, when the value is not `true` or `false`.
+- Account pages, `/dashboard`, `/admin` and `/status` are `noindex, nofollow` whatever the
+  setting. robots.txt never blocks anything (crawlers must fetch a page to read its `noindex`).
+  None of this is access control: private pages are protected by sign-in.
 - In production the web app refuses to call an `http://` API (unless the API runs on the same
   computer) and refuses to run without `INTERNAL_API_SECRET` for a remote API. The forms then answer
   "temporarily unavailable" and `/status` shows the API as unavailable. Marketing pages keep working.
 - Preview deployments have other addresses, so their forms are refused by the Origin check. Test
   accounts on the production address.
+
+#### Per environment
+
+| Variable                 | Production                           | Preview                                     | Development |
+| ------------------------ | ------------------------------------ | ------------------------------------------- | ----------- |
+| `WEB_APP_URL`            | `https://postframe-eight.vercel.app` | The same production address, or leave unset | Not used    |
+| `ENABLE_SEARCH_INDEXING` | `false` now; `true` at public launch | Do not set                                  | Do not set  |
+
+- A preview can never be indexed: indexing needs `VERCEL_ENV` to be `production` (or unset, off
+  Vercel), whatever `ENABLE_SEARCH_INDEXING` says.
+- With `WEB_APP_URL` set to the production address, a preview's canonical URLs point at production
+  and its forms answer with the normal "refused" message. Left unset, the preview's account forms
+  fail with a configuration error; its pages still work.
+
+#### Enabling search indexing at public launch
+
+1. Check that `WEB_APP_URL` is the final public https address (custom domain, if any).
+2. Set `ENABLE_SEARCH_INDEXING` to `true` for **Production only**.
+3. Start a new production deployment. Its build log must show "Search indexing: ON".
+4. Check `/robots.txt` (allows `/`, names the sitemap), `/sitemap.xml` (the five public pages on
+   the real address) and the home page (`index, follow`, canonical on the real address, and no
+   `X-Robots-Tag` header). Account pages must still send `X-Robots-Tag: noindex, nofollow`.
+
+To close the site again, set it back to `false` and deploy again.
 
 ## API host
 
@@ -156,7 +190,8 @@ Safe checks that create nothing and send nothing:
 curl -s https://<api-host>/api/health/live          # 200 {"status":"ok",...}
 curl -s https://<api-host>/api/health/ready         # 200, database and redis "up"
 curl -s https://<api-host>/api/auth/me              # 403 INTERNAL_REQUEST_REQUIRED
-curl -s https://postframe-eight.vercel.app/robots.txt  # allows crawling, lists the sitemap
+curl -s https://postframe-eight.vercel.app/robots.txt  # allows crawling; names the sitemap only when indexing is on
+curl -sI https://postframe-eight.vercel.app/ | grep -i x-robots-tag  # "noindex" while indexing is off
 ```
 
 Then `/status` on the web app should show the API as operational. Account flows with real emails

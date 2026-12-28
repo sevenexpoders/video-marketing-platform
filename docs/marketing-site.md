@@ -34,57 +34,82 @@ Video processing is in development, so the site must not claim otherwise.
 
 ## Search engines
 
-### The public address
+### The public address and search indexing
 
-`apps/web/src/lib/seo/site-url.ts` decides the public address. Canonical URLs, Open Graph and X
-cards, the sitemap and structured data exist **only** when:
+Two independent settings, both read when `next build` runs (`apps/web/src/lib/seo/site-url.ts`):
+
+**`WEB_APP_URL` sets the address.** Canonical URLs, Open Graph and X cards and structured data
+exist only when:
 
 - the build runs with `NODE_ENV=production` (every `next build` does), and
 - `WEB_APP_URL` is an `https://` address that is not localhost, a loopback IP or a private name
-  (`.local`, `.localhost`, `.internal`, `.test`, `.invalid`).
+  (`.local`, `.localhost`, `.internal`, `.test`, `.invalid`). Any path or trailing slash is
+  dropped: only the origin is used.
 
-Otherwise every page is `noindex`, `robots.txt` disallows everything and the sitemap is empty. A
-development server, or a production build without a valid setting, therefore never publishes
-localhost or a private address as the canonical site: a missing or invalid value fails safe, by keeping
-the site out of search engines rather than by stopping the build. Local builds keep working without
-it.
+A development server, or a production build without a valid setting, therefore never publishes
+localhost or a private address as the canonical site. Setting the address does **not** open the
+site to search engines.
 
-**Pages are prerendered, so `WEB_APP_URL` must be set when `next build` runs**, not only when the
-server starts. Every `next build` prints which case applies:
+**`ENABLE_SEARCH_INDEXING` decides indexing.** Search engines may index the eligible public pages
+only when all of these hold; otherwise indexing is off:
+
+- `NODE_ENV` is `production`;
+- `ENABLE_SEARCH_INDEXING` is exactly `true` (missing or `false`: off; any other value: off, with a
+  build warning that does not print the value);
+- `WEB_APP_URL` is a public https address, as above, so an indexed page always has a correct
+  canonical URL;
+- `VERCEL_ENV` is unset or `production`, so a Vercel preview is never indexed.
+
+While indexing is off, every page is `noindex` (meta tag, plus an `X-Robots-Tag: noindex` header on
+every response), the sitemap is empty and robots.txt names no sitemap. robots.txt still allows
+crawling, so crawlers can read the `noindex`. Canonical URLs and social cards are the same either
+way.
+
+**Pages are prerendered, so both settings must be present when `next build` runs**, not only when
+the server starts; changing either needs a new build. Every `next build` prints which case applies:
 
 ```
-  Public address for canonical URLs and the sitemap: https://www.example.com
+  Public address for canonical URLs and social cards: https://www.example.com
+  Search indexing: off (ENABLE_SEARCH_INDEXING is not "true"). Every page is noindex, the sitemap is empty.
 ```
 
-or a warning that the build is noindex. At runtime the web app separately requires `WEB_APP_URL`
-to be `https://` (or localhost) in production before it accepts sign-in forms (`apps/web/src/lib/env.ts`).
+At runtime the web app separately requires `WEB_APP_URL` to be `https://` (or localhost) in
+production before it accepts sign-in forms (`apps/web/src/lib/env.ts`), whether or not the site is
+indexed.
 
 ### Deploying
 
 1. Set `WEB_APP_URL` to the final public origin, e.g. `https://www.example.com` (https, no path),
    in the environment of the **build** step and of the running server. In a Docker build, pass it as
    a build argument. Use the same value as the API's `WEB_APP_URL`.
-2. Run the build and check its log for the "Public address" line with that origin. A noindex
-   warning means the value was missing or not accepted: fix it and build again.
-3. After deploying, open `/robots.txt` (it must allow `/` and name the sitemap), `/sitemap.xml` (the
-   five public pages on the real domain) and the source of `/` (canonical and `og:url` on the real
-   domain).
-4. A placeholder such as `postframe.example` is used only in tests. Never deploy a build made with
+2. Leave `ENABLE_SEARCH_INDEXING` unset or `false` until public launch. At launch set it to
+   `true` for the production build only (see [deployment.md](deployment.md)).
+3. Run the build and check its log for the "Public address" line with that origin and the
+   "Search indexing" line you expect.
+4. After deploying, check `/robots.txt`, `/sitemap.xml` and the source of `/`. Indexing off:
+   robots.txt allows `/` without a sitemap line, the sitemap is empty, `/` is `noindex` with its
+   canonical and `og:url` on the real domain. Indexing on: robots.txt names the sitemap, the sitemap
+   lists the five public pages on the real domain, `/` is `index, follow`.
+5. A placeholder such as `postframe.example` is used only in tests. Never deploy a build made with
    one: its canonical URLs would point at an address nobody can visit.
 
 ### What each kind of page gets
 
-| Pages                                                   | Indexed                         | Sitemap | Canonical | Social cards |
-| ------------------------------------------------------- | ------------------------------- | ------- | --------- | ------------ |
-| `/`, `/features`, `/how-it-works`, `/pricing`, `/about` | Yes                             | Yes     | Yes       | Yes          |
-| `/contact`, `/privacy`, `/terms`                        | No (`noindex`)                  | No      | No        | Yes          |
-| Account pages, `/status`, `/dashboard`, `/admin`        | No (`noindex` + `X-Robots-Tag`) | No      | No        | No           |
-| `/healthz`                                              | No (`X-Robots-Tag`)             | No      | No        | No           |
+With indexing on (with it off, every row is `noindex` and nothing is in the sitemap):
 
-In production `robots.txt` blocks nothing, on purpose. A crawler has to fetch a page to read its
-`noindex`, and a page blocked in robots.txt can still appear in results from links to it. robots.txt
-is not access control either: `/dashboard` and `/admin` are protected by sign-in (`proxy.ts`), and
-anonymous visitors, crawlers included, get a redirect to `/login` carrying `X-Robots-Tag: noindex`.
+| Pages                                                   | Indexed                              | Sitemap | Canonical | Social cards |
+| ------------------------------------------------------- | ------------------------------------ | ------- | --------- | ------------ |
+| `/`, `/features`, `/how-it-works`, `/pricing`, `/about` | Yes                                  | Yes     | Yes       | Yes          |
+| `/contact`, `/privacy`, `/terms`                        | No (`noindex`)                       | No      | No        | Yes          |
+| Account pages, `/status`, `/dashboard`, `/admin`        | Never (`noindex, nofollow` + header) | No      | No        | No           |
+| `/healthz`                                              | Never (`X-Robots-Tag`)               | No      | No        | No           |
+
+`robots.txt` blocks nothing, on purpose, with indexing on or off. A crawler has to fetch a page to
+read its `noindex`, and a page blocked in robots.txt can still appear in results from links to it.
+robots.txt is not access control either: `/dashboard` and `/admin` are protected by sign-in
+(`proxy.ts`), and anonymous visitors, crawlers included, get a redirect to `/login` carrying
+`X-Robots-Tag: noindex, nofollow`. The private pages' header always wins over the site-wide one
+(`lib/seo/robots-headers.ts`).
 
 When the placeholders get real content, set `index: true` in `lib/seo/pages.ts`; the sitemap,
 canonical URL and metadata follow.

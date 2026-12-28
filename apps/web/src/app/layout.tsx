@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { Bricolage_Grotesque, Geist, Geist_Mono } from 'next/font/google';
-import { publicSiteUrl } from '@/lib/seo/site-url';
+import { publicSiteUrl, searchIndexingEnabled } from '@/lib/seo/site-url';
 import { siteConfig } from '@/lib/site-config';
 import './globals.css';
 
@@ -27,19 +27,21 @@ const display = Bricolage_Grotesque({
 });
 
 const site = publicSiteUrl();
+const indexing = searchIndexingEnabled();
 
 /**
  * Defaults for every page. metadataBase is set only from a real public
- * https address (see lib/seo/site-url.ts), never from localhost; without one
- * every page is noindex. Public pages set their own title, description,
- * canonical URL and social cards through metadataFor().
+ * https address (see lib/seo/site-url.ts), never from localhost. Pages are
+ * indexable by default only while search indexing is on; otherwise noindex.
+ * Public pages set their own title, description, robots, canonical URL and
+ * social cards through metadataFor(); private pages set noindex themselves.
  */
 export const metadata: Metadata = {
   ...(site ? { metadataBase: site } : {}),
   title: { default: siteConfig.name, template: `%s · ${siteConfig.name}` },
   description: siteConfig.description,
   applicationName: siteConfig.name,
-  robots: site ? { index: true, follow: true } : { index: false, follow: false },
+  robots: indexing ? { index: true, follow: true } : { index: false, follow: false },
   formatDetection: { telephone: false, email: false, address: false },
 };
 

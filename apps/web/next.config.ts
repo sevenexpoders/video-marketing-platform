@@ -1,8 +1,8 @@
 import path from 'node:path';
 import type { NextConfig } from 'next';
 import { PHASE_PRODUCTION_BUILD } from 'next/constants';
-import { PRIVATE_PATHS } from './src/lib/seo/pages';
-import { publicSiteUrl } from './src/lib/seo/site-url';
+import { robotsHeaderRules } from './src/lib/seo/robots-headers';
+import { publicSiteUrl, SEARCH_INDEXING_VARIABLE, searchIndexing } from './src/lib/seo/site-url';
 import { ACCOUNT_PAGES, accountPageHeaders } from './src/lib/security-headers';
 
 const securityHeaders = [
@@ -38,32 +38,46 @@ const nextConfig: NextConfig = {
       // Later entries win, so these replace Referrer-Policy on the account pages.
       ...ACCOUNT_PAGES.map((source) => ({ source, headers: accountPageHeaders(development) })),
       // Private pages stay out of search results even when a crawler ignores
-      // robots.txt or the page's own noindex tag.
-      ...PRIVATE_PATHS.flatMap((path) => [path, `${path}/:rest*`]).map((source) => ({
-        source,
-        headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }],
-      })),
+      // the page's own noindex tag; while indexing is off, every page does.
+      // Read at build time, like the pages' metadata.
+      ...robotsHeaderRules(searchIndexing().enabled),
     ];
   },
 };
 
 /**
- * Pages are prerendered, so the public address is fixed when `next build`
- * runs. Say which one, so a deployment without WEB_APP_URL (whose pages are
- * all noindex) or with the wrong one is noticed in the build log.
+ * Pages are prerendered, so the public address and the indexing setting are
+ * fixed when `next build` runs. Say both, so a deployment with a missing or
+ * wrong value is noticed in the build log. The value of
+ * ENABLE_SEARCH_INDEXING is never printed, only whether it was accepted.
  */
 function reportPublicAddress() {
   // Build workers load this file again; they inherit the parent's environment.
   if (process.env.VMP_PUBLIC_ADDRESS_REPORTED) return;
   process.env.VMP_PUBLIC_ADDRESS_REPORTED = '1';
-  const site = publicSiteUrl({ ...process.env, NODE_ENV: 'production' });
+  const env = { ...process.env, NODE_ENV: 'production' };
+  const site = publicSiteUrl(env);
   if (site) {
-    console.log(`\n  Public address for canonical URLs and the sitemap: ${site.origin}\n`);
+    console.log(`\n  Public address for canonical URLs and social cards: ${site.origin}`);
   } else {
     console.warn(
-      '\n  WEB_APP_URL is not a public https address: every page of this build is noindex,' +
-        '\n  robots.txt blocks all crawlers and the sitemap is empty. Fine for local builds;' +
-        '\n  for a public deployment set WEB_APP_URL before `next build`.\n',
+      '\n  WEB_APP_URL is not a public https address: this build has no canonical URLs,' +
+        '\n  social cards or structured data. Fine for local builds; for a deployment set' +
+        '\n  WEB_APP_URL before `next build`.',
+    );
+  }
+  const indexing = searchIndexing(env);
+  if (indexing.enabled) {
+    console.log('  Search indexing: ON. Public pages may appear in search results.\n');
+  } else if (indexing.warn) {
+    console.warn(
+      `  Search indexing: OFF, because ${indexing.reason}. Every page is noindex and the` +
+        `\n  sitemap is empty. To index the site, set ${SEARCH_INDEXING_VARIABLE}=true and a` +
+        '\n  public https WEB_APP_URL, then deploy again.\n',
+    );
+  } else {
+    console.log(
+      `  Search indexing: off (${indexing.reason}). Every page is noindex, the sitemap is empty.\n`,
     );
   }
 }

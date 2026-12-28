@@ -1,15 +1,19 @@
 import type { Metadata } from 'next';
 import { siteConfig } from '@/lib/site-config';
 import { PUBLIC_PAGES, type PublicPageKey } from './pages';
-import { publicSiteUrl } from './site-url';
+import { publicSiteUrl, searchIndexingEnabled } from './site-url';
 
 export const OG_IMAGE = { path: '/og-image', width: 1200, height: 630 } as const;
 
 /**
  * Metadata of one public page: its own title and description, and when the
  * site has a public address, a canonical URL plus Open Graph and X cards.
- * Without a public address nothing URL-based is emitted and the page is
- * noindex (see site-url.ts).
+ * Without a public address nothing URL-based is emitted.
+ *
+ * The address and indexing are independent (see site-url.ts): a page is
+ * indexable only when search indexing is on and the page itself allows it.
+ * Indexing on implies a public address, so an indexable page always has a
+ * canonical URL.
  */
 export function metadataFor(
   key: PublicPageKey,
@@ -19,7 +23,7 @@ export function metadataFor(
   const site = publicSiteUrl(env);
   const isHome = page.path === '/';
   const socialTitle = isHome ? page.title : `${page.title} · ${siteConfig.name}`;
-  const indexable = page.index && site !== null;
+  const indexable = page.index && searchIndexingEnabled(env);
 
   const metadata: Metadata = {
     title: isHome ? { absolute: page.title } : page.title,
@@ -36,7 +40,8 @@ export function metadataFor(
   };
   return {
     ...metadata,
-    // A canonical URL on a noindex page would send mixed signals.
+    // Only pages that may be indexed once indexing is on. A page that is never
+    // indexed (a placeholder) gets none: that would send mixed signals.
     ...(page.index ? { alternates: { canonical: page.path } } : {}),
     openGraph: {
       type: 'website',
