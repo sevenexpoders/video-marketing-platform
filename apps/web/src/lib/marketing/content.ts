@@ -303,8 +303,84 @@ export const FAQ: { question: string; answer: string }[] = [
 ];
 
 /**
+ * Shown where customer proof will go, until real proof exists. Facts about
+ * the product only, each stated elsewhere on the site: never customer
+ * numbers, ratings or quotes.
+ */
+export const HIGHLIGHTS: { value: string; label: string }[] = [
+  { value: '3 steps', label: 'From raw clip to finished post' },
+  { value: '9:16', label: 'Vertical video for Reels, TikTok and Shorts (planned)' },
+  { value: '0', label: 'Timelines or editing skills needed' },
+  { value: 'Free', label: 'To create your account during early access' },
+];
+
+/**
+ * Example videos for the landing page: illustrations of the kind of video
+ * Postframe is being built to make, one per kind of creator. They are not
+ * customers and carry no names, handles, views or results. The page labels
+ * them as examples.
+ */
+export type StoryScene = 'bakery' | 'coach' | 'skincare' | 'property' | 'cafe';
+
+export const CREATOR_STORIES: {
+  scene: StoryScene;
+  creator: string;
+  initial: string;
+  headline: string;
+  tag: string;
+  style: string;
+  length: string;
+}[] = [
+  {
+    scene: 'bakery',
+    creator: 'Bakery owner',
+    initial: 'B',
+    headline: 'Fresh batch, every single morning',
+    tag: 'New today',
+    style: 'Shop',
+    length: '0:15',
+  },
+  {
+    scene: 'coach',
+    creator: 'Fitness coach',
+    initial: 'F',
+    headline: '3 moves for busy mornings',
+    tag: 'Quick tip',
+    style: 'Founder',
+    length: '0:30',
+  },
+  {
+    scene: 'skincare',
+    creator: 'Skincare brand',
+    initial: 'S',
+    headline: 'One drop. All-day glow.',
+    tag: 'Launch',
+    style: 'Product',
+    length: '0:12',
+  },
+  {
+    scene: 'property',
+    creator: 'Estate agent',
+    initial: 'E',
+    headline: 'Inside a sunny two-bed flat',
+    tag: 'Just listed',
+    style: 'Shop',
+    length: '0:45',
+  },
+  {
+    scene: 'cafe',
+    creator: 'Café owner',
+    initial: 'C',
+    headline: 'Meet your new favourite iced latte',
+    tag: 'This week',
+    style: 'Product',
+    length: '0:20',
+  },
+];
+
+/**
  * Real customer proof, empty until it exists. The social proof section shows
- * these as soon as entries are added, and an honest early-access note until then.
+ * these as soon as entries are added, and HIGHLIGHTS until then.
  */
 export const SOCIAL_PROOF: {
   logos: { name: string; src: string }[];

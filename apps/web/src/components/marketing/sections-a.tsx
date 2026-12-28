@@ -3,6 +3,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import {
   type Feature,
+  HIGHLIGHTS,
   PROBLEMS,
   SOCIAL_PROOF,
   SOLUTION_POINTS,
@@ -15,13 +16,17 @@ import { Container, Section, SectionHeading, StatusBadge } from './section';
 
 /**
  * Real customer logos, numbers and testimonials appear here once they exist
- * (SOCIAL_PROOF in lib/marketing/content.ts). Until then: an honest note.
+ * (SOCIAL_PROOF in lib/marketing/content.ts). Until then: product facts
+ * (HIGHLIGHTS), never invented customers, quotes or ratings.
  */
 export function SocialProof() {
   const { logos, testimonials, stats } = SOCIAL_PROOF;
   const hasProof = logos.length + testimonials.length + stats.length > 0;
   return (
-    <section aria-label="Customers" className="border-b border-slate-200 bg-white">
+    <section
+      aria-label={hasProof ? 'Customers' : 'Highlights'}
+      className="border-b border-slate-200 bg-white"
+    >
       <Container className="py-10">
         {hasProof ? (
           <div className="space-y-8">
@@ -69,19 +74,28 @@ export function SocialProof() {
             ) : null}
           </div>
         ) : (
-          <div className="flex flex-col items-center justify-between gap-4 text-center md:flex-row md:text-left">
-            <p className="text-slate-700">
-              <span className="font-semibold text-ink-900">
-                {siteConfig.name} is in early development.
-              </span>{' '}
-              We will show real customer stories here once real customers share them, never before.
+          <div className="space-y-8">
+            <dl className="grid grid-cols-2 gap-x-6 gap-y-8 lg:grid-cols-4">
+              {HIGHLIGHTS.map((item) => (
+                <div key={item.value} className="flex flex-col-reverse items-center text-center">
+                  <dt className="mt-1.5 max-w-[16rem] text-sm leading-snug text-slate-600">
+                    {item.label}
+                  </dt>
+                  <dd className="pf-gradient-text font-display text-4xl font-bold tracking-tight sm:text-5xl">
+                    {item.value}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            <p className="text-center text-sm text-slate-600">
+              {siteConfig.name} is in early access.{' '}
+              <Link
+                href={siteConfig.cta.primary.href}
+                className="rounded-md font-semibold text-brand-violet underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-brand-violet/40"
+              >
+                Be one of the first to try it <span aria-hidden="true">→</span>
+              </Link>
             </p>
-            <Link
-              href={siteConfig.cta.primary.href}
-              className="shrink-0 rounded-md text-sm font-semibold text-brand-violet underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-brand-violet/40"
-            >
-              Be one of the first to try it <span aria-hidden="true">→</span>
-            </Link>
           </div>
         )}
       </Container>

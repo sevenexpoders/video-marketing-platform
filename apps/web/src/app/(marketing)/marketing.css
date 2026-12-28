@@ -192,6 +192,157 @@
   background: rgb(255 138 160 / 0.35);
 }
 
+/* ---------- Example story videos ---------- */
+
+.pf-story {
+  aspect-ratio: 9 / 16;
+  border-radius: 1.6rem;
+  padding: 0.35rem;
+  background: linear-gradient(160deg, #2a3466, #070b1a 60%);
+  border: 1px solid rgb(255 255 255 / 0.16);
+  box-shadow:
+    0 40px 70px -30px rgb(0 0 0 / 0.85),
+    0 0 50px -20px rgb(106 61 240 / 0.55);
+  transition:
+    transform 300ms ease,
+    box-shadow 300ms ease;
+}
+.pf-story:hover {
+  transform: translateY(-8px) rotate(-1.5deg);
+  box-shadow:
+    0 50px 80px -30px rgb(0 0 0 / 0.9),
+    0 0 70px -15px rgb(214 58 94 / 0.6);
+}
+.pf-story-screen {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 1.3rem;
+}
+/* Darkens top and bottom so the overlay text stays readable. */
+.pf-story-shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgb(0 0 0 / 0.45) 0%,
+    transparent 28%,
+    transparent 55%,
+    rgb(0 0 0 / 0.6) 100%
+  );
+}
+.pf-story-fill {
+  transform-origin: left;
+  animation: pf-progress 5s linear infinite;
+  animation-delay: calc(var(--i, 0) * -1s);
+}
+.pf-stories {
+  scrollbar-width: none;
+}
+
+.pf-scene-bakery {
+  background:
+    radial-gradient(60% 40% at 50% 55%, #ffd9a0 0%, transparent 70%),
+    linear-gradient(180deg, #f08a4b 0%, #a8432c 60%, #3d1a1a 100%);
+}
+.pf-scene-coach {
+  background:
+    radial-gradient(70% 45% at 50% 35%, #7ff0d0 0%, transparent 60%),
+    linear-gradient(180deg, #14a38b 0%, #0d5b63 55%, #0a1f33 100%);
+}
+.pf-scene-skincare {
+  background:
+    radial-gradient(60% 40% at 50% 50%, #ffe3ef 0%, transparent 70%),
+    linear-gradient(180deg, #ff9ec4 0%, #c0567f 60%, #3d1430 100%);
+}
+.pf-scene-property {
+  background: linear-gradient(180deg, #5fb4ff 0%, #9fd4ff 45%, #3f8f5a 62%, #1d3d2a 100%);
+}
+.pf-scene-cafe {
+  background:
+    radial-gradient(60% 40% at 50% 52%, #f3d2a8 0%, transparent 70%),
+    linear-gradient(180deg, #8a5a3c 0%, #4a2c1f 60%, #1c110c 100%);
+}
+
+.pf-shape {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.pf-plate {
+  top: 56%;
+  width: 76%;
+  height: 9%;
+  border-radius: 50%;
+  background: radial-gradient(#fff, #d9d4cf);
+  box-shadow: 0 10px 20px rgb(0 0 0 / 0.35);
+}
+.pf-bun {
+  top: 40%;
+  width: 56%;
+  height: 22%;
+  border-radius: 50% 50% 40% 40%;
+  background: radial-gradient(circle at 40% 30%, #f7c46c, #c0712a 70%);
+  box-shadow: inset 0 -6px 10px rgb(0 0 0 / 0.25);
+}
+.pf-bottle {
+  top: 38%;
+  width: 26%;
+  height: 30%;
+  border-radius: 0.8rem;
+  background: linear-gradient(90deg, #ffffff, #f2d5e2 60%, #d9a6bf);
+  box-shadow: 0 16px 30px rgb(0 0 0 / 0.35);
+}
+.pf-bottle-cap {
+  top: 31%;
+  width: 14%;
+  height: 8%;
+  border-radius: 0.3rem 0.3rem 0 0;
+  background: linear-gradient(90deg, #e9b54f, #b67f22);
+}
+.pf-sun {
+  top: 20%;
+  left: 74%;
+  width: 18%;
+  aspect-ratio: 1;
+  border-radius: 9999px;
+  background: radial-gradient(#fff6c2, #ffc94a 70%);
+  box-shadow: 0 0 30px #ffd76a;
+}
+.pf-roof {
+  top: 33%;
+  width: 72%;
+  height: 16%;
+  background: #b64a3c;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+.pf-house {
+  top: 48.5%;
+  width: 58%;
+  height: 20%;
+  background:
+    linear-gradient(#ffe9a8, #ffe9a8) 18% 30% / 22% 34% no-repeat,
+    linear-gradient(#ffe9a8, #ffe9a8) 82% 30% / 22% 34% no-repeat,
+    linear-gradient(#5a3a2a, #5a3a2a) 50% 100% / 20% 55% no-repeat,
+    #f4efe6;
+}
+.pf-cup {
+  top: 38%;
+  width: 40%;
+  height: 30%;
+  background:
+    linear-gradient(#5a341f, #5a341f) 50% 60% / 100% 26% no-repeat,
+    linear-gradient(180deg, #e9d3b5, #c99a6b);
+  clip-path: polygon(0 0, 100% 0, 84% 100%, 16% 100%);
+}
+.pf-lid {
+  top: 34.5%;
+  width: 46%;
+  height: 4.5%;
+  border-radius: 0.4rem;
+  background: #f7f3ee;
+}
+
 /* ---------- Cards and reveals ---------- */
 
 .pf-lift {
@@ -287,21 +438,25 @@
   .pf-scene,
   .pf-float,
   .pf-word,
-  .pf-progress {
+  .pf-progress,
+  .pf-story-fill {
     animation: none;
   }
   .pf-word {
     opacity: 1;
   }
-  .pf-progress {
+  .pf-progress,
+  .pf-story-fill {
     scale: 0.6 1;
   }
   .pf-cta,
-  .pf-lift {
+  .pf-lift,
+  .pf-story {
     transition: none;
   }
   .pf-cta:hover,
-  .pf-lift:hover {
+  .pf-lift:hover,
+  .pf-story:hover {
     transform: none;
   }
 }

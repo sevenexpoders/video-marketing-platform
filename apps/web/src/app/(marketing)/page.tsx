@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { CreatorStories } from '@/components/marketing/creator-stories';
 import { Hero } from '@/components/marketing/hero';
 import { JsonLd } from '@/components/marketing/json-ld';
 import { Section, SectionHeading } from '@/components/marketing/section';
@@ -31,6 +32,7 @@ export default function HomePage() {
       <JsonLd data={homeStructuredData()} />
       <Hero />
       <SocialProof />
+      <CreatorStories />
       <ProblemSolution />
 
       <Section labelledBy="how-title" className="bg-white">
