@@ -11,6 +11,11 @@ export interface Email {
   subject: string;
   /** Plain text. May contain a working link: never log it. */
   text: string;
+  /**
+   * The same message as branded HTML (see email-layout.ts), sent alongside the
+   * text. May contain a working link: never log it.
+   */
+  html?: string;
 }
 
 /** Why sending failed, without anything taken from the email or the provider's reply. */

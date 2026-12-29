@@ -5,6 +5,7 @@ import { MailServer } from '../../test/support/mail-server.js';
 import { AccountEmails } from './account-emails.js';
 import { BREVO_ENDPOINT, BrevoEmailSender } from './brevo-email-sender.js';
 import { ConsoleEmailSender } from './console-email-sender.js';
+import { type EmailContent, renderEmail } from './email-layout.js';
 import { EmailOutbox } from './email-outbox.js';
 import { type Email, EmailError, EmailSender } from './email.js';
 import { ResendEmailSender } from './resend-email-sender.js';
@@ -83,6 +84,12 @@ describe('sending through Resend', () => {
         'Email sent',
       ],
     ]);
+  });
+
+  it('sends the HTML version next to the text, when the email has one', async () => {
+    const sender = new ResendEmailSender({ apiUrl, apiKey: 'key-canary', from: 'a@b.co' });
+    await sender.send({ ...email, id: 'html', html: '<p>html-canary</p>' });
+    expect(server.requests[0]).toMatchObject({ text: 'link-canary', html: '<p>html-canary</p>' });
   });
 
   it('repeats the same request after 429 and 5xx', async () => {
@@ -204,6 +211,14 @@ describe('sending through Brevo', () => {
   it('accepts a sender without a name', async () => {
     await deliver('plain', 'accounts@example.test');
     expect(requests[0]?.body.sender).toEqual({ email: 'accounts@example.test' });
+  });
+
+  it('sends the HTML version next to the text, when the email has one', async () => {
+    await sender().send({ ...email, html: '<p>html-canary</p>' });
+    expect(requests[0]?.body).toMatchObject({
+      textContent: 'link-canary',
+      htmlContent: '<p>html-canary</p>',
+    });
   });
 
   it('keeps no provider id that does not look like one', async () => {
@@ -380,5 +395,165 @@ describe('AccountEmails', () => {
       expect(text).not.toContain('#token=');
       expect(text).toContain('https://app.example.test/forgot-password');
     }
+  });
+
+  it('keeps the plain text of every email exactly as it was', () => {
+    const origin = 'https://app.example.test';
+    expect(emails.verifyEmail('ada@example.test', { id: 'row-1', token }).text).toBe(
+      [
+        'Open this link and enter your password to finish creating your account:',
+        `${origin}/verify-email#token=${token}`,
+        'The link works once, for 24 hours.',
+        `Don't know the password? Someone else may have used your address. Reset the password to take the account over:\n${origin}/forgot-password`,
+        'If you did not create an account, ignore this email.',
+      ].join('\n\n'),
+    );
+    expect(emails.resetPassword('ada@example.test', { id: 'row-2', token }).text).toBe(
+      [
+        'Open this link to choose a new password:',
+        `${origin}/reset-password#token=${token}`,
+        'The link works once, for 30 minutes. Using it signs you out on every device.',
+        'If you did not ask for this, ignore this email. Your password stays the same.',
+      ].join('\n\n'),
+    );
+    expect(emails.existingAccount('ada@example.test').text).toBe(
+      [
+        'If it was you, sign in or reset your password:',
+        `${origin}/login\n${origin}/forgot-password`,
+        'If it was not you, there is nothing to do. Nothing has changed.',
+      ].join('\n\n'),
+    );
+    expect(emails.passwordChanged('ada@example.test').text).toBe(
+      [
+        'Your password was changed and you were signed out on every device.',
+        'If this was not you, reset your password now:',
+        `${origin}/forgot-password`,
+      ].join('\n\n'),
+    );
+  });
+
+  it('sends emails with a token as plain text only, so no provider rewrites their links', () => {
+    for (const message of [
+      emails.verifyEmail('ada@example.test', { id: 'row-1', token }),
+      emails.resetPassword('ada@example.test', { id: 'row-2', token }),
+    ]) {
+      expect(message.text).toContain(`#token=${token}`);
+      expect(message).not.toHaveProperty('html');
+      expect(Object.keys(message).sort()).toEqual(['id', 'kind', 'subject', 'text', 'to']);
+    }
+  });
+
+  it('sends the notices as branded HTML too, with the same links and no token', () => {
+    const notices = [
+      emails.existingAccount('ada@example.test'),
+      emails.passwordChanged('ada@example.test'),
+    ];
+    for (const { html, text } of notices) {
+      expect(html).toBeDefined();
+      // The shared layout: its document, logo and footer.
+      expect(html).toMatch(/^<!DOCTYPE html>/);
+      expect(html).toContain('class="pf-card"');
+      expect(html).toContain('>Postframe</td>');
+      expect(html).toContain('never asks for your password by email');
+      // No images, fonts or scripts: nothing to block, and nothing that reports an open.
+      expect(html).not.toMatch(/<img|<script|<link|src=|url\(|@import/i);
+      expect(html).not.toMatch(/token/i);
+      // Every address in the text is a link in the HTML, and there are no others.
+      const textLinks = text.match(/https:\/\/\S+/g) ?? [];
+      for (const url of textLinks) expect(html).toContain(`href="${url}"`);
+      const htmlLinks = [...(html ?? '').matchAll(/href="([^"]*)"/g)].map(([, url]) => url);
+      expect(new Set(htmlLinks)).toEqual(new Set([...textLinks, 'https://app.example.test']));
+    }
+  });
+});
+
+describe('renderEmail', () => {
+  const site = 'https://app.example.test';
+  const content: EmailContent = {
+    preview: 'p',
+    eyebrow: 'e',
+    heading: 'h',
+    intro: [],
+  };
+  const withLink = (url: string): EmailContent => ({ ...content, action: { label: 'x', url } });
+  const withNoticeLink = (url: string): EmailContent => ({
+    ...content,
+    notice: { title: 't', text: 't', action: { label: 'x', url } },
+  });
+
+  it('escapes every piece of text', () => {
+    const html = renderEmail(
+      {
+        ...content,
+        heading: '<b>"heading"</b>',
+        intro: ["<script>alert('x')</script>"],
+        action: { label: '<i>go</i>', url: `${site}/a?b="c"&d=<e>` },
+      },
+      site,
+    );
+    expect(html).not.toMatch(/<script|<b>|<i>|="c"/);
+    expect(html).toContain('&lt;b&gt;&quot;heading&quot;&lt;/b&gt;');
+    expect(html).toContain('&lt;script&gt;alert(&#39;x&#39;)&lt;/script&gt;');
+    expect(html).toContain(`href="${site}/a?b=&quot;c&quot;&amp;d=&lt;e&gt;"`);
+  });
+
+  it('links only into the site itself', () => {
+    for (const url of [`${site}/login`, `${site}/forgot-password?x=1#y`, site]) {
+      expect(() => renderEmail(withLink(url), site), url).not.toThrow();
+      expect(() => renderEmail(withNoticeLink(url), site), url).not.toThrow();
+    }
+    for (const url of [
+      'https://evil.example/login',
+      'http://app.example.test/login',
+      'https://app.example.test:8443/login',
+      'https://app.example.test.evil.example/login',
+      'https://app.example.test@evil.example/login',
+      'https://user:pw@app.example.test/login',
+      '//evil.example/login',
+      '/login',
+      'login',
+      'javascript:alert(1)',
+      'JavaScript:alert(1)',
+      'data:text/html,<script>alert(1)</script>',
+      ' https://app.example.test/login',
+      'https://app.example.test/log\nin',
+      'https:\\\\evil.example/login',
+      '',
+    ]) {
+      expect(() => renderEmail(withLink(url), site), url).toThrow(/site itself/);
+      expect(() => renderEmail(withNoticeLink(url), site), url).toThrow(/site itself/);
+    }
+  });
+
+  it('needs an http(s) site address', () => {
+    expect(() => renderEmail(content, 'javascript:alert(1)')).toThrow();
+    expect(() => renderEmail(content, 'not a url')).toThrow();
+  });
+
+  it('stays fluid without its style block, and gives Outlook a fixed width', () => {
+    const html = renderEmail(withLink(`${site}/login`), site);
+    // Fluid card: works where the <style> block is dropped.
+    expect(html).toMatch(/class="pf-card" width="100%"[^>]*style="width:100%;max-width:600px;/);
+    // No fixed width outside Outlook's own conditional table.
+    const withoutOutlook = html.replaceAll(/<!--\[if mso\]>.*?<!\[endif\]-->/gs, '');
+    expect(withoutOutlook).not.toMatch(/width="600"|(?<!max-)width:600px/);
+    expect(html).toContain(
+      '<!--[if mso]><table role="presentation" width="600" align="center" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->',
+    );
+    expect(html).toContain('<!--[if mso]></td></tr></table><![endif]-->');
+    // The <style> block only adds desktop spacing; phones get the inline styles.
+    expect(html).toMatch(/<style>\s*@media \(min-width:640px\)/);
+  });
+
+  it('pads the button on its cell for Outlook and on the link for everyone else', () => {
+    const html = renderEmail(withLink(`${site}/login`), site);
+    const cell = /<td class="pf-button"[^>]*style="([^"]*)"/.exec(html)?.[1] ?? '';
+    expect(cell).toContain('mso-padding-alt:15px 34px;');
+    expect(cell).toContain('background:#6a3df0;');
+    expect(html).toMatch(/<td class="pf-button"[^>]*bgcolor="#6a3df0"/);
+    const link = /<td class="pf-button"[^>]*>\s*<a [^>]*style="([^"]*)"/.exec(html)?.[1] ?? '';
+    expect(link).toContain('display:inline-block;padding:15px 34px;');
+    expect(link).toContain('color:#ffffff;');
+    expect(link).toContain('mso-line-height-rule:exactly;');
   });
 });

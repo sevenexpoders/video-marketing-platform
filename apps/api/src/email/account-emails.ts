@@ -3,10 +3,17 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Env } from '../config/env.schema.js';
 import type { Email } from './email.js';
+import { EMAIL_BRAND, type EmailContent, renderEmail } from './email-layout.js';
 
 /**
  * Texts of the account emails. Names are left out on purpose: anyone can
  * register someone else's address with a "name" that is really a message.
+ *
+ * Emails carrying a single-use link (verification, password reset) are plain
+ * text only. Providers such as Brevo rewrite the links of HTML emails for click
+ * tracking, which would route the token through their redirect and keep it in
+ * their click records; plain text leaves the link as it is. The notices, which
+ * carry no token, also come as branded HTML (see email-layout.ts).
  */
 @Injectable()
 export class AccountEmails {
@@ -17,6 +24,7 @@ export class AccountEmails {
     this.webAppUrl = config.get('WEB_APP_URL', { infer: true });
   }
 
+  /** Plain text only: carries a token (see above). */
   verifyEmail(to: string, { id, token }: { id: string; token: string }): Email {
     return {
       kind: 'verify-email',
@@ -35,6 +43,7 @@ export class AccountEmails {
     };
   }
 
+  /** Plain text only: carries a token (see above). */
   resetPassword(to: string, { id, token }: { id: string; token: string }): Email {
     return {
       kind: 'reset-password',
@@ -61,6 +70,19 @@ export class AccountEmails {
         `${this.webAppUrl}/login\n${this.webAppUrl}/forgot-password`,
         'If it was not you, there is nothing to do. Nothing has changed.',
       ].join('\n\n'),
+      html: this.html({
+        preview: `This address already has a ${EMAIL_BRAND.name} account.`,
+        eyebrow: 'Account notice',
+        heading: 'Someone tried to register with this address',
+        intro: ['If it was you, you already have an account: sign in, or reset your password.'],
+        action: { label: 'Sign in', url: `${this.webAppUrl}/login` },
+        notice: {
+          title: 'Forgot your password?',
+          text: 'Choose a new one and sign in again.',
+          action: { label: 'Reset your password', url: `${this.webAppUrl}/forgot-password` },
+        },
+        closing: 'If it was not you, there is nothing to do. Nothing has changed.',
+      }),
     };
   }
 
@@ -75,7 +97,23 @@ export class AccountEmails {
         'If this was not you, reset your password now:',
         `${this.webAppUrl}/forgot-password`,
       ].join('\n\n'),
+      html: this.html({
+        preview: `Your ${EMAIL_BRAND.name} password was changed.`,
+        eyebrow: 'Security notice',
+        heading: 'Your password was changed',
+        intro: ['Your password was changed and you were signed out on every device.'],
+        notice: {
+          title: 'Was this not you?',
+          text: 'Reset your password now to take your account back.',
+          action: { label: 'Reset your password', url: `${this.webAppUrl}/forgot-password` },
+        },
+      }),
     };
+  }
+
+  /** Branded HTML for notices. Never for an email that carries a token. */
+  private html(content: EmailContent): string {
+    return renderEmail(content, this.webAppUrl);
   }
 
   /** The token follows a #, a part of the address that browsers never send to a server. */

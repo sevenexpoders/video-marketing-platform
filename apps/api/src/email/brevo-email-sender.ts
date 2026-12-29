@@ -38,7 +38,7 @@ export class BrevoEmailSender extends EmailSender {
     this.sender = parseSender(options.from);
   }
 
-  async send({ kind, to, subject, text }: Email): Promise<string | undefined> {
+  async send({ kind, to, subject, text, html }: Email): Promise<string | undefined> {
     const { apiKey, timeoutMs = 10_000 } = this.options;
     let response: Response;
     try {
@@ -55,6 +55,7 @@ export class BrevoEmailSender extends EmailSender {
           to: [{ email: to }],
           subject,
           textContent: text,
+          ...(html ? { htmlContent: html } : {}),
           tags: [kind],
         }),
         // A redirect would carry the key to another address.

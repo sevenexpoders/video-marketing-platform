@@ -13,7 +13,7 @@ export class ResendEmailSender extends EmailSender {
     super();
   }
 
-  async send({ kind, id, to, subject, text }: Email): Promise<string | undefined> {
+  async send({ kind, id, to, subject, text, html }: Email): Promise<string | undefined> {
     const { apiUrl, apiKey, from, timeoutMs = 10_000 } = this.options;
     let response: Response;
     try {
@@ -25,7 +25,7 @@ export class ResendEmailSender extends EmailSender {
           // Resend sends one email per key within 24 hours, however often it is asked.
           'Idempotency-Key': `${kind}/${id}`,
         },
-        body: JSON.stringify({ from, to: [to], subject, text }),
+        body: JSON.stringify({ from, to: [to], subject, text, ...(html ? { html } : {}) }),
         redirect: 'error',
         signal: AbortSignal.timeout(timeoutMs),
       });
