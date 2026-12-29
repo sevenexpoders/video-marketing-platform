@@ -1,12 +1,14 @@
 /**
- * The branded HTML layout shared by the account notices. Each email supplies
+ * The branded HTML layout shared by the account emails. Each email supplies
  * its words; this file owns the look, so a change here restyles them all.
- * Emails that carry a single-use link stay plain text (see account-emails.ts).
+ * The password reset stays plain text (see account-emails.ts for why, and for
+ * what email providers may still do to HTML links).
  *
  * Email clients are not browsers: layout uses tables and inline styles, and
  * nothing is loaded from elsewhere (no images, web fonts or scripts). The logo
- * is drawn with HTML, so it shows even when the inbox blocks pictures, and the
- * email cannot tell anyone when it was opened.
+ * is drawn with HTML, so it shows even when the inbox blocks pictures. The
+ * template itself reports nothing, but providers may add tracking of their own:
+ * Brevo adds an open-tracking pixel.
  *
  * Works without the <style> block, which some clients drop (the Gmail app with
  * a non-Google account): the card is fluid (width 100%, at most 600px) and the
@@ -42,7 +44,11 @@ export interface EmailContent {
   heading: string;
   /** Paragraphs above the button. */
   intro: readonly string[];
-  /** The main button. Its address is also printed, for when the button does not work. */
+  /**
+   * The main button. Its address appears in the HTML once, in the button's
+   * link, and is never printed: it may carry a token. Readers who cannot use
+   * the button copy its link, or use the plain-text version.
+   */
   action?: EmailAction;
   /** Short facts shown next to the button. */
   facts?: readonly string[];
@@ -167,7 +173,7 @@ function body({ eyebrow, heading, intro, action, facts, notice, closing }: Email
   return parts.join('\n');
 }
 
-/** The framed panel holding the button, its facts and the printed address. */
+/** The framed panel holding the button, its facts and a hint for when the button does not work. */
 function actionPanel(action: EmailAction | undefined, facts: readonly string[] = []): string {
   const rows: string[] = [];
   if (action) {
@@ -185,8 +191,9 @@ function actionPanel(action: EmailAction | undefined, facts: readonly string[] =
     );
   }
   if (action) {
+    // A hint only: the address itself appears once, in the button's link.
     rows.push(
-      `<tr><td style="padding:18px 0 0;font-size:12px;line-height:18px;color:#8a849c;">Button not working? Copy this address into your browser:<br><a href="${escape(action.url)}" target="_blank" rel="noopener" style="color:${EMAIL_BRAND.violet};word-break:break-all;">${escape(action.url)}</a></td></tr>`,
+      `<tr><td align="center" style="padding:18px 0 0;font-size:12px;line-height:18px;color:#8a849c;">Button not working? Press and hold it, or right-click it, to copy its link into your browser.</td></tr>`,
     );
   }
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0;">

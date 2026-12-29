@@ -9,11 +9,17 @@ import { EMAIL_BRAND, type EmailContent, renderEmail } from './email-layout.js';
  * Texts of the account emails. Names are left out on purpose: anyone can
  * register someone else's address with a "name" that is really a message.
  *
- * Emails carrying a single-use link (verification, password reset) are plain
- * text only. Providers such as Brevo rewrite the links of HTML emails for click
- * tracking, which would route the token through their redirect and keep it in
- * their click records; plain text leaves the link as it is. The notices, which
- * carry no token, also come as branded HTML (see email-layout.ts).
+ * Each email has a plain-text version. Verification and the notices also come
+ * as branded HTML (see email-layout.ts), in which the verification token
+ * appears in exactly one link, the button.
+ *
+ * Limitation: an HTML email can be changed by the provider on its way out.
+ * Brevo adds an open-tracking pixel to it, and its click tracking may rewrite
+ * its links through Brevo's own redirect, which would carry the verification
+ * token through Brevo and into its click records. Whether it does so for this
+ * email has not been checked. Nothing here prevents it: only the provider's
+ * account settings can. Password reset stays plain text only for this reason.
+ * See docs/authentication.md.
  */
 @Injectable()
 export class AccountEmails {
@@ -24,8 +30,9 @@ export class AccountEmails {
     this.webAppUrl = config.get('WEB_APP_URL', { infer: true });
   }
 
-  /** Plain text only: carries a token (see above). */
+  /** Plain text and HTML. The token is in one HTML link only (see the limitation above). */
   verifyEmail(to: string, { id, token }: { id: string; token: string }): Email {
+    const link = this.link('/verify-email', token);
     return {
       kind: 'verify-email',
       id,
@@ -33,17 +40,31 @@ export class AccountEmails {
       subject: 'Verify your email address',
       text: [
         'Open this link and enter your password to finish creating your account:',
-        this.link('/verify-email', token),
+        link,
         'The link works once, for 24 hours.',
         // Someone else may have registered this address with a password the
         // owner does not know. A reset proves ownership and also verifies.
         `Don't know the password? Someone else may have used your address. Reset the password to take the account over:\n${this.webAppUrl}/forgot-password`,
         'If you did not create an account, ignore this email.',
       ].join('\n\n'),
+      html: this.html({
+        preview: `Confirm your address to finish creating your ${EMAIL_BRAND.name} account.`,
+        eyebrow: 'Confirm your email',
+        heading: 'One step to finish signing up',
+        intro: ['Open the link below and enter your password to finish creating your account.'],
+        action: { label: 'Verify my email', url: link },
+        facts: ['The link works once, for 24 hours.'],
+        notice: {
+          title: "Don't know the password?",
+          text: 'Someone else may have used your address. Reset the password to take the account over.',
+          action: { label: 'Reset the password', url: `${this.webAppUrl}/forgot-password` },
+        },
+        closing: 'If you did not create an account, ignore this email.',
+      }),
     };
   }
 
-  /** Plain text only: carries a token (see above). */
+  /** Plain text only: its link must not pass through HTML click tracking (see above). */
   resetPassword(to: string, { id, token }: { id: string; token: string }): Email {
     return {
       kind: 'reset-password',
@@ -111,7 +132,7 @@ export class AccountEmails {
     };
   }
 
-  /** Branded HTML for notices. Never for an email that carries a token. */
+  /** Branded HTML. Never for the password reset (see above). */
   private html(content: EmailContent): string {
     return renderEmail(content, this.webAppUrl);
   }

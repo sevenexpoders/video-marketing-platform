@@ -140,7 +140,22 @@ change their account.
   link, so the second link only says it was already used.
 - Brevo is always reached at `https://api.brevo.com/v3/smtp/email`; the address is not a setting, and
   the key is never sent elsewhere (redirects are refused, and tests can only point it at a loopback
-  stand-in). Emails are plain text, sent without the recipient's name, tagged with their kind.
+  stand-in). Emails are sent without the recipient's name, tagged with their kind. Every email has a
+  plain-text version; verification, "someone tried to register" and "password changed" also come as
+  branded HTML (`apps/api/src/email/email-layout.ts`, with no images, fonts or scripts of its own). The
+  password reset is plain text only. In the verification HTML the token appears once, in the
+  button's link; the address is not printed anywhere else in the HTML (the plain-text version still
+  shows it, unchanged).
+- **Limitation, HTML and the provider's tracking:** the provider may change an HTML email before it
+  arrives, and the code cannot stop it. Brevo adds an open-tracking pixel (confirmed). Its click
+  tracking may also rewrite HTML links to pass through a Brevo redirect, which for the verification
+  email would carry the token through Brevo and into its click records. Whether it does this for our
+  emails has **not** been checked, so the verification token must not be considered protected from
+  Brevo's tracking. Brevo sees every email's content anyway, as the sender. To check: look at the
+  source of a received verification email for `sendibt` or `/tr/cl/` addresses. To prevent it: have
+  tracking turned off for transactional emails on the Brevo account (Brevo support), or send through
+  a provider whose click tracking is off. The link still works once, for 24 hours, and only with the
+  account's password.
 - Logs never contain addresses, links, tokens, passwords, API keys or the provider's error text; for
   Brevo only its fixed error code (such as `unauthorized`) is kept. The console sender in
   development is the one exception, by design.

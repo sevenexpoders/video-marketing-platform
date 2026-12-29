@@ -18,6 +18,20 @@ const email: Email = {
   text: 'link-canary',
 };
 
+/** The real account emails, for an app at https://app.example.test. */
+const accountEmails = new AccountEmails({
+  get: () => 'https://app.example.test',
+} as unknown as ConstructorParameters<typeof AccountEmails>[0]);
+
+/** A verification email whose token the log check below would catch. */
+const verification = (): Email =>
+  accountEmails.verifyEmail('ada@example.test', {
+    id: 'row-v',
+    token: `canary${'f'.repeat(58)}`,
+  });
+
+const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 let logged: unknown[][];
 
 beforeEach(() => {
@@ -90,6 +104,22 @@ describe('sending through Resend', () => {
     const sender = new ResendEmailSender({ apiUrl, apiKey: 'key-canary', from: 'a@b.co' });
     await sender.send({ ...email, id: 'html', html: '<p>html-canary</p>' });
     expect(server.requests[0]).toMatchObject({ text: 'link-canary', html: '<p>html-canary</p>' });
+  });
+
+  it('sends a verification email as text and HTML, and logs neither', async () => {
+    const message = verification();
+    const sender = new ResendEmailSender({ apiUrl, apiKey: 'key-canary', from: 'a@b.co' });
+    const outbox = new EmailOutbox(sender, [1, 1]);
+    outbox.enqueue('test', async () => message);
+    await outbox.settled();
+    expect(server.requests[0]).toMatchObject({ text: message.text, html: message.html });
+    expect(logged).toEqual([
+      [
+        'log',
+        { kind: 'verify-email', id: 'row-v', attempt: 1, providerId: 'stand-in-id' },
+        'Email sent',
+      ],
+    ]);
   });
 
   it('repeats the same request after 429 and 5xx', async () => {
@@ -219,6 +249,36 @@ describe('sending through Brevo', () => {
       textContent: 'link-canary',
       htmlContent: '<p>html-canary</p>',
     });
+  });
+
+  it('sends a verification email as textContent and htmlContent, and logs neither', async () => {
+    const message = verification();
+    const outbox = new EmailOutbox(sender(), [1, 1]);
+    outbox.enqueue('test', async () => message);
+    await outbox.settled();
+    expect(requests[0]?.body).toEqual({
+      sender: { name: 'Postframe', email: 'accounts@example.test' },
+      to: [{ email: 'ada@example.test' }],
+      subject: 'Verify your email address',
+      textContent: message.text,
+      htmlContent: message.html,
+      tags: ['verify-email'],
+    });
+    expect(logged).toEqual([
+      [
+        'log',
+        { kind: 'verify-email', id: 'row-v', attempt: 1, providerId: '<1.2@relay.test>' },
+        'Email sent',
+      ],
+    ]);
+  });
+
+  it('sends a password reset as textContent only', async () => {
+    await sender().send(
+      accountEmails.resetPassword('ada@example.test', { id: 'row-r', token: 'f'.repeat(64) }),
+    );
+    expect(requests[0]?.body).toHaveProperty('textContent');
+    expect(requests[0]?.body).not.toHaveProperty('htmlContent');
   });
 
   it('keeps no provider id that does not look like one', async () => {
@@ -432,15 +492,61 @@ describe('AccountEmails', () => {
     );
   });
 
-  it('sends emails with a token as plain text only, so no provider rewrites their links', () => {
-    for (const message of [
-      emails.verifyEmail('ada@example.test', { id: 'row-1', token }),
-      emails.resetPassword('ada@example.test', { id: 'row-2', token }),
-    ]) {
-      expect(message.text).toContain(`#token=${token}`);
-      expect(message).not.toHaveProperty('html');
-      expect(Object.keys(message).sort()).toEqual(['id', 'kind', 'subject', 'text', 'to']);
-    }
+  it('sends password resets as plain text only, so no HTML click tracking touches their links', () => {
+    const message = emails.resetPassword('ada@example.test', { id: 'row-2', token });
+    expect(message.text).toContain(`#token=${token}`);
+    expect(message).not.toHaveProperty('html');
+    expect(Object.keys(message).sort()).toEqual(['id', 'kind', 'subject', 'text', 'to']);
+  });
+
+  it('sends verification as branded HTML too, with the token in the button link only', () => {
+    // Distinctive, so that every place it appears can be counted.
+    const linkToken = '0123456789abcdef'.repeat(4);
+    const link = `https://app.example.test/verify-email#token=${linkToken}`;
+    const { text, html } = emails.verifyEmail('ada@example.test', {
+      id: 'row-1',
+      token: linkToken,
+    });
+
+    // The plain-text fallback carries the same link.
+    expect(text).toContain(`\n\n${link}\n\n`);
+
+    expect(html).toBeDefined();
+    const page = html ?? '';
+    // The shared layout: its document, card, logo, button and footer.
+    expect(page).toMatch(/^<!DOCTYPE html>/);
+    expect(page).toContain('class="pf-card"');
+    expect(page).toContain('>Postframe</td>');
+    expect(page).toContain('class="pf-button"');
+    expect(page).toContain('One step to finish signing up');
+    expect(page).toContain('The link works once, for 24 hours.');
+    expect(page).toContain('never asks for your password by email');
+    expect(page).not.toMatch(/<img|<script|<link|src=|url\(|@import/i);
+
+    // The token appears exactly once in the whole HTML: in the button's link.
+    expect(page.split(linkToken)).toHaveLength(2);
+    expect(page.split('#token=')).toHaveLength(2);
+    expect(page.split('/verify-email')).toHaveLength(2);
+    const tokenLinks = [...page.matchAll(/href="([^"]*)"/g)]
+      .map(([, url]) => url)
+      .filter((url) => url?.includes(linkToken));
+    expect(tokenLinks).toEqual([link]);
+    expect(page).toMatch(
+      new RegExp(`<td class="pf-button"[^>]*>\\s*<a href="${escapeRegExp(link)}"`),
+    );
+    // Not printed as text: the fallback is a hint, not the address.
+    expect(page).toContain('Button not working? Press and hold it, or right-click it');
+    expect(page.replaceAll(/<[^>]*>/g, '')).not.toContain(linkToken);
+    // Not in the title, the preview or any other attribute.
+    const attributes = [...page.matchAll(/\s[\w-]+="([^"]*)"/g)].map(([whole]) => whole);
+    expect(attributes.filter((attribute) => attribute.includes(linkToken))).toEqual([
+      ` href="${link}"`,
+    ]);
+    expect(/<title>[^<]*<\/title>/.exec(page)?.[0]).not.toContain(linkToken);
+    expect(/<div style="display:none[^>]*>[^<]*<\/div>/.exec(page)?.[0]).not.toContain(linkToken);
+
+    // The other link is the reset offer, without a token.
+    expect(page).toContain('href="https://app.example.test/forgot-password"');
   });
 
   it('sends the notices as branded HTML too, with the same links and no token', () => {
@@ -543,6 +649,17 @@ describe('renderEmail', () => {
     expect(html).toContain('<!--[if mso]></td></tr></table><![endif]-->');
     // The <style> block only adds desktop spacing; phones get the inline styles.
     expect(html).toMatch(/<style>\s*@media \(min-width:640px\)/);
+  });
+
+  it('puts the action address in the HTML once, as the button link, and never prints it', () => {
+    const url = `${site}/somewhere?x=1#y=2`;
+    const html = renderEmail(withLink(url), site);
+    expect(html.split(url)).toHaveLength(2);
+    expect(html.split('/somewhere')).toHaveLength(2);
+    expect(html).toMatch(
+      new RegExp(`<td class="pf-button"[^>]*>\\s*<a href="${escapeRegExp(url)}"`),
+    );
+    expect(html).toContain('Button not working? Press and hold it, or right-click it');
   });
 
   it('pads the button on its cell for Outlook and on the link for everyone else', () => {
