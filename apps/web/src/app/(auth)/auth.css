@@ -1,6 +1,6 @@
 /*
- * Account pages: the "viewfinder" look. Builds on marketing.css, which the
- * auth layout also imports (pf-gradient, pf-cta, pf-hero-bg, pf-grid,
+ * Account pages: the "viewfinder" look. Builds on globals.css (pf-gradient,
+ * pf-cta) and marketing.css, which the auth layout also imports (pf-hero-bg, pf-grid,
  * pf-glass, pf-word, pf-person-*). No JavaScript drives any of it, and every
  * animation stops for visitors who prefer reduced motion.
  */

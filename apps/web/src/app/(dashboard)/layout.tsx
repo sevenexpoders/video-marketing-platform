@@ -1,13 +1,8 @@
 import type { ReactNode } from 'react';
 import { Suspense } from 'react';
+import { PageSkeleton } from '@/components/app/page-skeleton';
 import { AppShell } from '@/components/layout/app-shell';
-
-const nav = [
-  { href: '/dashboard', label: 'Overview' },
-  { href: '/dashboard#projects', label: 'Projects' },
-  { href: '/dashboard#brand-kit', label: 'Brand kit' },
-  { href: '/dashboard#credits', label: 'Credits' },
-] as const;
+import '../app-area.css';
 
 /**
  * Customer area frame. Access is enforced by proxy.ts (anonymous visitors)
@@ -15,8 +10,8 @@ const nav = [
  */
 export default function DashboardLayout({ children }: { children: ReactNode }) {
   return (
-    <AppShell area="Dashboard" nav={nav}>
-      <Suspense fallback={<p className="text-muted-foreground">Loading…</p>}>{children}</Suspense>
+    <AppShell area="customer">
+      <Suspense fallback={<PageSkeleton />}>{children}</Suspense>
     </AppShell>
   );
 }

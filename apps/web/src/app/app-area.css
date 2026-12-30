@@ -1,0 +1,67 @@
+/*
+ * Signed-in areas (customer dashboard and admin). Imported by their layouts
+ * only, so the marketing site and the account pages are not affected.
+ *
+ * .pf-app swaps the neutral shadcn tokens for the Postframe palette inside the
+ * app frame: violet primary and focus rings, faintly violet-tinted neutrals.
+ * Every text colour here keeps at least WCAG AA contrast on its background.
+ */
+.pf-app {
+  --background: #f6f5fb;
+  --foreground: #14111f;
+  --card: #ffffff;
+  --card-foreground: #14111f;
+  --popover: #ffffff;
+  --popover-foreground: #14111f;
+  --primary: #6a3df0;
+  --primary-foreground: #ffffff;
+  --secondary: #efecf8;
+  --secondary-foreground: #2a2440;
+  --muted: #f1eff8;
+  --muted-foreground: #5c5770;
+  --accent: #efeafe;
+  --accent-foreground: #3b2a8a;
+  --border: #e6e2f0;
+  --input: #dcd7ea;
+  --ring: #6a3df0;
+}
+
+/* Dark ink sidebar and the phone menu panel: navy with two faint brand glows. */
+.pf-sidebar {
+  background-color: #0a0f24;
+  background-image:
+    radial-gradient(120% 45% at 0% 0%, rgb(106 61 240 / 0.24), transparent 65%),
+    radial-gradient(100% 35% at 100% 100%, rgb(214 58 94 / 0.14), transparent 70%);
+}
+
+/* The welcome panel: the marketing hero's navy and glows, in a card. */
+.pf-app-hero {
+  background-color: #0a0f24;
+  background-image:
+    radial-gradient(55% 80% at 85% 20%, rgb(106 61 240 / 0.45), transparent 70%),
+    radial-gradient(40% 70% at 100% 100%, rgb(214 58 94 / 0.3), transparent 70%),
+    radial-gradient(50% 60% at 0% 0%, rgb(56 79 200 / 0.25), transparent 70%);
+}
+
+/*
+ * Camera-viewfinder corner brackets, as in the logo mark. Put on a positioned
+ * element; purely decorative.
+ */
+.pf-corners {
+  --c: rgb(255 255 255 / 0.35);
+  --l: 18px;
+  --w: 2px;
+  background:
+    linear-gradient(var(--c), var(--c)) top left / var(--l) var(--w) no-repeat,
+    linear-gradient(var(--c), var(--c)) top left / var(--w) var(--l) no-repeat,
+    linear-gradient(var(--c), var(--c)) top right / var(--l) var(--w) no-repeat,
+    linear-gradient(var(--c), var(--c)) top right / var(--w) var(--l) no-repeat,
+    linear-gradient(var(--c), var(--c)) bottom left / var(--l) var(--w) no-repeat,
+    linear-gradient(var(--c), var(--c)) bottom left / var(--w) var(--l) no-repeat,
+    linear-gradient(var(--c), var(--c)) bottom right / var(--l) var(--w) no-repeat,
+    linear-gradient(var(--c), var(--c)) bottom right / var(--w) var(--l) no-repeat;
+}
+/* The same brackets in brand violet, for light backgrounds. */
+.pf-corners-violet {
+  --c: rgb(106 61 240 / 0.45);
+}

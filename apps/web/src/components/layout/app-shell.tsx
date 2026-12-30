@@ -1,58 +1,70 @@
 import Link from 'next/link';
-import type { ReactNode } from 'react';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { signOut } from '@/lib/auth/actions';
-import { siteConfig } from '@/lib/site-config';
-
-export interface NavItem {
-  href: string;
-  label: string;
-}
-
-interface AppShellProps {
-  area: string;
-  nav: readonly NavItem[];
-  children: ReactNode;
-}
+import { type ReactNode, Suspense } from 'react';
+import { AppNav } from '@/components/app/app-nav';
+import { MobileAppNav } from '@/components/app/mobile-app-nav';
+import { APP_AREAS, type AppArea } from '@/components/app/nav-items';
+import { UserSlot, UserSlotSkeleton } from '@/components/app/user-slot';
+import { Logo } from '@/components/brand/logo';
 
 /**
- * Shared frame for the customer dashboard and the admin dashboard: a sidebar
- * on wide screens, a scrollable tab row on phones.
+ * Shared frame for the customer dashboard and the admin area.
+ *
+ * - From `lg` up: a fixed dark ink sidebar (logo, navigation, the signed-in
+ *   person's menu) beside the content.
+ * - Below `lg`: a dark top bar with the logo and a menu button that opens the
+ *   same navigation in a panel. No sideways scrolling.
+ *
+ * `.pf-app` switches on the brand tokens for everything inside (app-area.css).
+ * Access is not decided here: proxy.ts and each page's guard do that.
  */
-export function AppShell({ area, nav, children }: AppShellProps) {
+export function AppShell({ area, children }: { area: AppArea; children: ReactNode }) {
+  const { label, home } = APP_AREAS[area];
+  const account = (
+    <Suspense fallback={<UserSlotSkeleton />}>
+      <UserSlot area={area} />
+    </Suspense>
+  );
+  const brand = (
+    <Link
+      href={home}
+      className="flex min-w-0 items-center gap-2.5 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-brand-violet-soft"
+    >
+      <Logo className="text-lg" markClassName="size-8" />
+      {area === 'admin' ? (
+        <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-semibold tracking-wide text-white/80 uppercase ring-1 ring-white/15">
+          {label}
+        </span>
+      ) : null}
+    </Link>
+  );
+
   return (
-    <div className="flex min-h-full flex-1 flex-col md:flex-row">
-      <aside className="border-b md:w-60 md:shrink-0 md:border-r md:border-b-0">
-        <div className="flex h-14 items-center justify-between gap-2 px-4">
-          <Link href="/" className="truncate font-semibold tracking-tight">
-            {siteConfig.shortName}
-          </Link>
-          <div className="flex items-center gap-2">
-            <Badge variant="secondary">{area}</Badge>
-            <form action={signOut}>
-              <Button type="submit" variant="ghost" size="sm">
-                Sign out
-              </Button>
-            </form>
-          </div>
+    <div className="pf-app flex min-h-full flex-1 flex-col bg-background text-foreground lg:flex-row">
+      <a
+        href="#main"
+        className="sr-only z-50 rounded-lg bg-primary px-4 py-2 text-primary-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
+      >
+        Skip to content
+      </a>
+
+      <aside className="pf-sidebar hidden text-white lg:fixed lg:inset-y-0 lg:left-0 lg:flex lg:w-64 lg:flex-col lg:border-r lg:border-white/5">
+        <div className="flex h-16 items-center px-5">{brand}</div>
+        <div className="flex-1 overflow-y-auto px-3 pt-4">
+          <AppNav area={area} />
         </div>
-        <nav
-          aria-label={`${area} navigation`}
-          className="flex gap-1 overflow-x-auto px-2 pb-2 md:flex-col md:overflow-visible"
-        >
-          {nav.map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              className="shrink-0 rounded-md px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-            >
-              {item.label}
-            </Link>
-          ))}
-        </nav>
+        <div className="border-t border-white/10 p-3">{account}</div>
       </aside>
-      <main className="flex-1 p-4 md:p-8">{children}</main>
+
+      <header className="pf-sidebar sticky top-0 z-40 flex h-16 items-center justify-between gap-3 px-4 text-white shadow-sm sm:px-6 lg:hidden">
+        {brand}
+        <MobileAppNav area={area} account={account} />
+      </header>
+
+      <main id="main" className="min-w-0 flex-1 lg:pl-64">
+        <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-8 lg:px-10 lg:py-10">
+          {children}
+        </div>
+      </main>
     </div>
   );
 }
