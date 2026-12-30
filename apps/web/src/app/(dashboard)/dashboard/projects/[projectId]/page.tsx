@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { EmptyState } from '@/components/app/empty-state';
+import { LocalTime } from '@/components/app/local-time';
 import { Panel } from '@/components/app/panel';
 import { SoonBadge } from '@/components/app/soon-badge';
 import { FlashToast } from '@/components/app/toast';
@@ -11,12 +12,7 @@ import { ProjectPageActions } from '@/components/projects/project-actions';
 import { ProjectName } from '@/components/projects/project-name';
 import { requireCustomerArea } from '@/lib/auth/guards';
 import { getProject } from '@/lib/projects/api';
-import {
-  formatProjectDate,
-  formatProjectDateTime,
-  PROJECTS_PATH,
-  projectHref,
-} from '@/lib/projects/format';
+import { PROJECTS_PATH, projectHref } from '@/lib/projects/format';
 import { PRIVATE_PAGE_ROBOTS } from '@/lib/seo/metadata';
 
 export const metadata: Metadata = { title: 'Project', robots: PRIVATE_PAGE_ROBOTS };
@@ -49,7 +45,7 @@ export default async function ProjectPage({
         title={<ProjectName name={project.name} />}
         description={
           <>
-            Created <time dateTime={project.createdAt}>{formatProjectDate(project.createdAt)}</time>
+            Created <LocalTime iso={project.createdAt} />
           </>
         }
         actions={<ProjectPageActions project={{ id: project.id, name: project.name }} />}
@@ -80,13 +76,13 @@ export default async function ProjectPage({
             <div className="space-y-0.5 py-3">
               <dt className="text-muted-foreground">Created</dt>
               <dd className="font-medium">
-                <time dateTime={project.createdAt}>{formatProjectDateTime(project.createdAt)}</time>
+                <LocalTime iso={project.createdAt} format="dateTime" />
               </dd>
             </div>
             <div className="space-y-0.5 pt-3">
               <dt className="text-muted-foreground">Last updated</dt>
               <dd className="font-medium">
-                <time dateTime={project.updatedAt}>{formatProjectDateTime(project.updatedAt)}</time>
+                <LocalTime iso={project.updatedAt} format="dateTime" />
               </dd>
             </div>
           </dl>

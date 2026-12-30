@@ -3,7 +3,8 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Panel } from '@/components/app/panel';
 import { UserAvatar } from '@/components/app/user-avatar';
-import { displayNameFor, formatSessionEnd } from '@/components/app/user-display';
+import { LocalTime } from '@/components/app/local-time';
+import { displayNameFor } from '@/components/app/user-display';
 import { PageHeader } from '@/components/layout/page-header';
 import { Button } from '@/components/ui/button';
 import { signOut } from '@/lib/auth/actions';
@@ -71,8 +72,8 @@ export default async function AccountPage() {
                 <div className="grid gap-1 p-4 sm:grid-cols-3 sm:gap-4">
                   <dt className="text-sm text-muted-foreground">This session ends</dt>
                   <dd className="text-sm font-medium sm:col-span-2">
-                    {formatSessionEnd(user.sessionExpiresAt)} UTC, or sooner after a period of
-                    inactivity
+                    <LocalTime iso={user.sessionExpiresAt} format="dateTime" />, or sooner after a
+                    period of inactivity
                   </dd>
                 </div>
               </dl>

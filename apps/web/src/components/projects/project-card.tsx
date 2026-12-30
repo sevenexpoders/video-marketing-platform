@@ -1,7 +1,8 @@
 import type { Project } from '@vmp/shared';
 import { Clapperboard } from 'lucide-react';
 import Link from 'next/link';
-import { formatProjectDate, projectHref, wasUpdated } from '@/lib/projects/format';
+import { LocalTime } from '@/components/app/local-time';
+import { projectHref, wasUpdated } from '@/lib/projects/format';
 import { ProjectCardMenu } from './project-actions';
 import { ProjectName } from './project-name';
 
@@ -32,13 +33,11 @@ export function ProjectCard({ project }: { project: Project }) {
           </h3>
           <p className="flex flex-col text-xs text-muted-foreground">
             <span>
-              Created{' '}
-              <time dateTime={project.createdAt}>{formatProjectDate(project.createdAt)}</time>
+              Created <LocalTime iso={project.createdAt} />
             </span>
             {wasUpdated(project) ? (
               <span>
-                Updated{' '}
-                <time dateTime={project.updatedAt}>{formatProjectDate(project.updatedAt)}</time>
+                Updated <LocalTime iso={project.updatedAt} />
               </span>
             ) : null}
           </p>

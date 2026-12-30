@@ -14,12 +14,3 @@ export function displayNameFor(name: string | null, email: string): string {
   if (trimmed) return trimmed;
   return email.split('@')[0] || email;
 }
-
-/** A date and time for people, e.g. "12 January 2027 at 14:30", in UTC so server and reader agree. */
-export function formatSessionEnd(iso: string): string {
-  return new Intl.DateTimeFormat('en-GB', {
-    dateStyle: 'long',
-    timeStyle: 'short',
-    timeZone: 'UTC',
-  }).format(new Date(iso));
-}

@@ -17,13 +17,14 @@ import { EmptyState } from '@/components/app/empty-state';
 import { Panel } from '@/components/app/panel';
 import { SoonBadge } from '@/components/app/soon-badge';
 import { UserAvatar } from '@/components/app/user-avatar';
-import { displayNameFor, formatSessionEnd } from '@/components/app/user-display';
+import { LocalTime } from '@/components/app/local-time';
+import { displayNameFor } from '@/components/app/user-display';
 import { CreateProjectDialog } from '@/components/projects/create-project-dialog';
 import { ProjectName } from '@/components/projects/project-name';
 import { requireCustomerArea } from '@/lib/auth/guards';
 import { getCurrentUser } from '@/lib/auth/session';
 import { listProjects } from '@/lib/projects/api';
-import { formatProjectDate, PROJECTS_PATH, projectHref } from '@/lib/projects/format';
+import { PROJECTS_PATH, projectHref } from '@/lib/projects/format';
 import { PUBLIC_PAGES } from '@/lib/seo/pages';
 import { PRIVATE_PAGE_ROBOTS } from '@/lib/seo/metadata';
 import { siteConfig } from '@/lib/site-config';
@@ -229,7 +230,7 @@ export default async function DashboardPage() {
                 <div className="flex flex-wrap justify-between gap-x-4 gap-y-0.5">
                   <dt className="whitespace-nowrap text-muted-foreground">Session ends</dt>
                   <dd className="font-medium whitespace-nowrap">
-                    {formatSessionEnd(user.sessionExpiresAt)} UTC
+                    <LocalTime iso={user.sessionExpiresAt} format="dateTime" />
                   </dd>
                 </div>
               </dl>
@@ -289,10 +290,7 @@ export default async function DashboardPage() {
                   <span className="min-w-0 flex-1">
                     <ProjectName name={project.name} className="block truncate font-semibold" />
                     <span className="block text-xs text-muted-foreground">
-                      Created{' '}
-                      <time dateTime={project.createdAt}>
-                        {formatProjectDate(project.createdAt)}
-                      </time>
+                      Created <LocalTime iso={project.createdAt} />
                     </span>
                   </span>
                   <ArrowRight

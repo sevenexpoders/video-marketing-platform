@@ -1,19 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import {
-  formatProjectDate,
-  formatProjectDateTime,
-  projectHref,
-  projectsPageHref,
-  wasUpdated,
-} from './format';
+import { projectHref, projectsPageHref, wasUpdated } from './format';
 
 describe('project formatting', () => {
-  it('shows dates and times in UTC, whatever the server time zone', () => {
-    expect(formatProjectDate('2027-01-12T23:30:00.000Z')).toBe('12 January 2027');
-    expect(formatProjectDateTime('2027-01-12T09:05:00.000Z')).toBe('12 January 2027 at 09:05 UTC');
-    expect(formatProjectDateTime('2027-01-12T00:00:00.000Z')).toBe('12 January 2027 at 00:00 UTC');
-  });
-
   it('knows whether a project changed after it was created', () => {
     const createdAt = '2027-01-12T09:05:00.000Z';
     expect(wasUpdated({ createdAt, updatedAt: createdAt })).toBe(false);

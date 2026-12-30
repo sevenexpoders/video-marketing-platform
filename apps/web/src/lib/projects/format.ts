@@ -1,33 +1,7 @@
 /**
- * Display helpers for projects. Times are shown in UTC: the server renders
- * them and does not know the visitor's time zone, and the same text on server
- * and client avoids a hydration mismatch.
+ * Helpers for project pages. Dates are shown with <LocalTime>
+ * (components/app/local-time.tsx), in the visitor's own time zone.
  */
-
-const DATE = new Intl.DateTimeFormat('en-GB', {
-  day: 'numeric',
-  month: 'long',
-  year: 'numeric',
-  timeZone: 'UTC',
-});
-
-const TIME = new Intl.DateTimeFormat('en-GB', {
-  hour: '2-digit',
-  minute: '2-digit',
-  hourCycle: 'h23',
-  timeZone: 'UTC',
-});
-
-/** "12 January 2027". */
-export function formatProjectDate(iso: string): string {
-  return DATE.format(new Date(iso));
-}
-
-/** "12 January 2027 at 14:30 UTC". */
-export function formatProjectDateTime(iso: string): string {
-  const date = new Date(iso);
-  return `${DATE.format(date)} at ${TIME.format(date)} UTC`;
-}
 
 /** Whether a project was changed after it was created (renamed, so far). */
 export function wasUpdated({ createdAt, updatedAt }: { createdAt: string; updatedAt: string }) {
