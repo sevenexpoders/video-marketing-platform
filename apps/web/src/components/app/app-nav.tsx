@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { Suspense } from 'react';
 import { cn } from '@/lib/utils';
 import { APP_AREAS, type AppArea, isNavItemActive } from './nav-items';
 
@@ -10,8 +11,30 @@ import { APP_AREAS, type AppArea, isNavItemActive } from './nav-items';
  * (aria-current and a gradient bar). Sections that do not exist yet are plain
  * text with a "Soon" chip: not links, not focusable, nothing to click.
  */
-export function AppNav({ area, onNavigate }: { area: AppArea; onNavigate?: () => void }) {
-  const pathname = usePathname();
+export function AppNav(props: { area: AppArea; onNavigate?: () => void }) {
+  // The current address is unknown while a route with a dynamic segment (a
+  // project id) is prerendered: until it is, the same list shows with nothing
+  // marked as current.
+  return (
+    <Suspense fallback={<AppNavList {...props} pathname={null} />}>
+      <CurrentAppNav {...props} />
+    </Suspense>
+  );
+}
+
+function CurrentAppNav(props: { area: AppArea; onNavigate?: () => void }) {
+  return <AppNavList {...props} pathname={usePathname()} />;
+}
+
+function AppNavList({
+  area,
+  onNavigate,
+  pathname,
+}: {
+  area: AppArea;
+  onNavigate?: () => void;
+  pathname: string | null;
+}) {
   const { label, nav } = APP_AREAS[area];
 
   return (
@@ -35,7 +58,7 @@ export function AppNav({ area, onNavigate }: { area: AppArea; onNavigate?: () =>
               </li>
             );
           }
-          const active = isNavItemActive(item, pathname);
+          const active = pathname !== null && isNavItemActive(item, pathname);
           return (
             <li key={item.label}>
               <Link

@@ -10,7 +10,7 @@ export function PageHeader({
   eyebrow,
   actions,
 }: {
-  title: string;
+  title: ReactNode;
   description?: ReactNode;
   eyebrow?: string;
   actions?: ReactNode;
@@ -23,7 +23,7 @@ export function PageHeader({
             {eyebrow}
           </p>
         ) : null}
-        <h1 className="font-display text-2xl font-semibold tracking-tight text-balance sm:text-3xl">
+        <h1 className="font-display text-2xl font-semibold tracking-tight text-balance wrap-anywhere sm:text-3xl">
           {title}
         </h1>
         {description ? (

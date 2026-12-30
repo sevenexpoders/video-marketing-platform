@@ -10,6 +10,7 @@ import { validateEnv } from './config/env.validation.js';
 import { HealthModule } from './health/health.module.js';
 import { LoggingModule } from './logging/logging.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
+import { ProjectsModule } from './projects/projects.module.js';
 import { QueueModule } from './queue/queue.module.js';
 
 @Module({
@@ -25,6 +26,7 @@ import { QueueModule } from './queue/queue.module.js';
     QueueModule,
     HealthModule,
     AuthModule,
+    ProjectsModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: AllExceptionsFilter },

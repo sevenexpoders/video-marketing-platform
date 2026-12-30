@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { UserRole } from '@vmp/shared';
+import { Prisma } from '../../src/generated/prisma/client.js';
 
 export interface FakeUser {
   id: string;
@@ -28,31 +29,60 @@ interface FakeAuthToken {
   expiresAt: Date;
 }
 
+export interface FakeProject {
+  id: string;
+  userId: string;
+  name: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 type Where = Record<string, unknown> & { OR?: Where[] };
 
-/** Supports equality, `lte`, `gt` and OR: all that the auth code uses. */
+/** Dates compare by time, ids (lower-case UUIDs) by text, as PostgreSQL orders them. */
+const value = (x: unknown) => (x instanceof Date ? x.getTime() : x) as number | string;
+
+/** Supports equality, `lte`, `lt`, `gt` and OR: all that the auth and project code use. */
 function matches(row: object, { OR, ...fields }: Where): boolean {
   const record = row as Record<string, unknown>;
   return (
     Object.entries(fields).every(([key, wanted]) => {
       const actual = record[key];
       if (typeof wanted === 'object' && wanted !== null && 'lte' in wanted) {
-        return (actual as Date) <= (wanted.lte as Date);
+        return value(actual) <= value(wanted.lte);
+      }
+      if (typeof wanted === 'object' && wanted !== null && 'lt' in wanted) {
+        return value(actual) < value(wanted.lt);
       }
       if (typeof wanted === 'object' && wanted !== null && 'gt' in wanted) {
-        return (actual as Date) > (wanted.gt as Date);
+        return value(actual) > value(wanted.gt);
       }
-      return actual === wanted;
+      return value(actual) === value(wanted);
     }) &&
     (OR === undefined || OR.some((where) => matches(row, where)))
   );
 }
 
-/** In-memory stand-in for the parts of PrismaService that authentication uses. */
+type Select = Partial<Record<keyof FakeProject, boolean>>;
+
+const pick = (row: FakeProject, select?: Select) =>
+  select
+    ? Object.fromEntries(Object.entries(row).filter(([key]) => select[key as keyof FakeProject]))
+    : { ...row };
+
+/** Prisma's answer when update() finds no row. */
+const recordNotFound = () =>
+  new Prisma.PrismaClientKnownRequestError('No record was found for an update.', {
+    code: 'P2025',
+    clientVersion: Prisma.prismaVersion.client,
+  });
+
+/** In-memory stand-in for the parts of PrismaService that authentication and projects use. */
 export class FakePrisma {
   readonly users: FakeUser[] = [];
   sessions: FakeSession[] = [];
   authTokens: FakeAuthToken[] = [];
+  projects: FakeProject[] = [];
   private lastTransaction: Promise<unknown> = Promise.resolve();
 
   addUser(values: Partial<FakeUser> & Pick<FakeUser, 'email'>): FakeUser {
@@ -129,6 +159,76 @@ export class FakePrisma {
     },
   };
 
+  addProject(values: Partial<FakeProject> & Pick<FakeProject, 'userId'>): FakeProject {
+    const now = new Date();
+    const project: FakeProject = {
+      id: randomUUID(),
+      name: 'Project',
+      createdAt: now,
+      updatedAt: now,
+      ...values,
+    };
+    this.projects.push(project);
+    return project;
+  }
+
+  readonly project = {
+    findMany: vi.fn(
+      async ({
+        where,
+        orderBy,
+        take,
+        select,
+      }: {
+        where: Where;
+        orderBy?: Partial<Record<keyof FakeProject, 'asc' | 'desc'>>[];
+        take?: number;
+        select?: Select;
+      }) => {
+        const rows = this.projects.filter((row) => matches(row, where));
+        rows.sort((a, b) => {
+          for (const order of orderBy ?? []) {
+            const [[key, direction]] = Object.entries(order) as [[keyof FakeProject, string]];
+            const [x, y] = [value(a[key]), value(b[key])];
+            if (x !== y) return (x < y ? -1 : 1) * (direction === 'desc' ? -1 : 1);
+          }
+          return 0;
+        });
+        return rows.slice(0, take).map((row) => pick(row, select));
+      },
+    ),
+    findFirst: vi.fn(async ({ where, select }: { where: Where; select?: Select }) => {
+      const row = this.projects.find((project) => matches(project, where));
+      return row ? pick(row, select) : null;
+    }),
+    count: async ({ where }: { where: Where }) =>
+      this.projects.filter((row) => matches(row, where)).length,
+    create: vi.fn(
+      async ({ data, select }: { data: Pick<FakeProject, 'userId' | 'name'>; select?: Select }) =>
+        pick(this.addProject(data), select),
+    ),
+    /** Like Prisma: `where` may add other fields to the id, and no match throws P2025. */
+    update: async ({
+      where,
+      data,
+      select,
+    }: {
+      where: Where;
+      data: Partial<FakeProject>;
+      select?: Select;
+    }) => {
+      const row = this.projects.find((project) => matches(project, where));
+      if (!row) throw recordNotFound();
+      Object.assign(row, data, { updatedAt: new Date() });
+      return pick(row, select);
+    },
+    deleteMany: async ({ where }: { where: Where }) => {
+      const before = this.projects.length;
+      this.projects = this.projects.filter((row) => !matches(row, where));
+      return { count: before - this.projects.length };
+    },
+  };
+
   /** Answers lockUser(), the only raw query of the auth code. */
   $queryRaw = async (_query: TemplateStringsArray, userId?: unknown) =>
     this.users.filter(({ id }) => id === userId).map((user) => ({ ...user }));
@@ -138,10 +238,11 @@ export class FakePrisma {
     const result = this.lastTransaction.then(async () => {
       const { sessions, authTokens } = this;
       const users = this.users.map((user) => ({ ...user }));
+      const projects = this.projects.map((project) => ({ ...project }));
       try {
         return await work(this);
       } catch (error) {
-        Object.assign(this, { sessions, authTokens });
+        Object.assign(this, { sessions, authTokens, projects });
         this.users.forEach((user, index) => Object.assign(user, users[index]));
         throw error;
       }

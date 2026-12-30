@@ -96,6 +96,12 @@ export const API_ERROR_CODES = {
   forbidden: 'FORBIDDEN',
   rateLimited: 'RATE_LIMITED',
   authUnavailable: 'AUTH_UNAVAILABLE',
+  /** No such resource for this user. Also the answer for someone else's. */
+  notFound: 'NOT_FOUND',
+  /** The user already has PROJECT_LIMIT_PER_USER projects. */
+  projectLimitReached: 'PROJECT_LIMIT_REACHED',
+  /** Project changes are refused while their rate limits cannot be checked (Redis down). */
+  projectsUnavailable: 'PROJECTS_UNAVAILABLE',
   /**
    * The request did not carry the internal API secret. Only the Next.js server
    * may call the API (the liveness check aside). Answered with 403, not 401, so the

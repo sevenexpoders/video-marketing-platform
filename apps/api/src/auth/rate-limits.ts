@@ -31,13 +31,29 @@ export interface Limit {
   giveBack(key: string): Promise<void>;
 }
 
+export interface LimitOptions {
+  /**
+   * Outside production, count in memory while Redis is down (the default, for
+   * sign-in). False: refuse with 503 whenever Redis cannot count, everywhere.
+   */
+  memoryFallback?: boolean;
+  /** The 503 answer when the limit cannot be checked. */
+  unavailable?: { message: string; code: string };
+}
+
+const AUTH_UNAVAILABLE = {
+  message: 'This is temporarily unavailable',
+  code: API_ERROR_CODES.authUnavailable,
+};
+
 /**
  * Makes rate limits that all API servers share through Redis. An attempt is
  * counted with one atomic increment before any work is done, so parallel
  * requests cannot slip past.
  *
- * Without Redis, development and tests count in memory. Production refuses the
- * request rather than run without shared limits.
+ * Without Redis, development and tests count in memory unless a limit is made
+ * without that fallback. Production refuses the request rather than run
+ * without shared limits.
  */
 @Injectable()
 export class RateLimits implements OnApplicationShutdown {
@@ -52,11 +68,13 @@ export class RateLimits implements OnApplicationShutdown {
   ) {
     this.production = config.get('NODE_ENV', { infer: true }) === 'production';
     this.keyPrefix = config.get('REDIS_KEY_PREFIX', { infer: true });
-    const withoutRedis = this.production ? 'requests are refused' : 'counting in memory';
+    const withoutRedis = this.production
+      ? 'requests are refused'
+      : 'counting in memory where allowed, refusing elsewhere';
     redis.on('error', (error: Error) => {
       if (error.message === this.lastError) return;
       this.lastError = error.message;
-      this.logger.error(`Auth limits lost Redis, ${withoutRedis}: ${error.message}`);
+      this.logger.error(`Rate limits lost Redis, ${withoutRedis}: ${error.message}`);
     });
     redis.on('ready', () => {
       this.lastError = undefined;
@@ -64,20 +82,25 @@ export class RateLimits implements OnApplicationShutdown {
   }
 
   /** `name` is put after REDIS_KEY_PREFIX, e.g. "login:ip" becomes "vmp:login:ip". */
-  create(name: string, rule: LimitRule): Limit {
+  create(
+    name: string,
+    rule: LimitRule,
+    { memoryFallback = true, unavailable = AUTH_UNAVAILABLE }: LimitOptions = {},
+  ): Limit {
     const options = { ...rule, keyPrefix: `${this.keyPrefix}:${name}` };
+    const inMemory = memoryFallback && !this.production;
     const limiter = new RateLimiterRedis({
       ...options,
       storeClient: this.redis,
       rejectIfRedisNotReady: true,
-      ...(this.production ? {} : { insuranceLimiter: new RateLimiterMemory(options) }),
+      ...(inMemory ? { insuranceLimiter: new RateLimiterMemory(options) } : {}),
     });
     return {
       count: async (key) => {
         try {
           await limiter.consume(key);
         } catch (error) {
-          throw this.refusal(error);
+          throw this.refusal(name, error, unavailable);
         }
       },
       giveBack: async (key) => {
@@ -95,7 +118,11 @@ export class RateLimits implements OnApplicationShutdown {
     this.redis.disconnect();
   }
 
-  private refusal(error: unknown): HttpException {
+  private refusal(
+    name: string,
+    error: unknown,
+    unavailable: NonNullable<LimitOptions['unavailable']>,
+  ): HttpException {
     if (error instanceof RateLimiterRes) {
       return new HttpException(
         {
@@ -106,10 +133,10 @@ export class RateLimits implements OnApplicationShutdown {
         HttpStatus.TOO_MANY_REQUESTS,
       );
     }
-    this.logger.error(`Auth limits unavailable: ${reason(error)}`);
+    this.logger.error(`Rate limit ${name} unavailable: ${reason(error)}`);
     return new ServiceUnavailableException({
-      message: 'This is temporarily unavailable',
-      code: API_ERROR_CODES.authUnavailable,
+      message: unavailable.message,
+      code: unavailable.code,
     });
   }
 }

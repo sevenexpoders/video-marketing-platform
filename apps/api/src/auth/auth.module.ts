@@ -42,6 +42,7 @@ import { SessionService } from './session.service.js';
         }),
     },
   ],
-  exports: [SessionService],
+  // RateLimits: also counts project changes (ProjectsModule), on the same Redis.
+  exports: [SessionService, RateLimits],
 })
 export class AuthModule {}

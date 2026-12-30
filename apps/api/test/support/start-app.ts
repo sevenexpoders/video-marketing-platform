@@ -14,6 +14,8 @@ interface Options {
   controllers?: Type[];
   /** Where emails go. Nowhere by default. */
   mailUrl?: string;
+  /** Replaces the rate limits' Redis client (AUTH_REDIS), e.g. with a FakeRedis. */
+  redis?: object;
 }
 
 /**
@@ -25,6 +27,7 @@ export async function startApp({
   fakePrisma,
   controllers = [],
   mailUrl = 'http://127.0.0.1:1',
+  redis,
 }: Options = {}) {
   vi.resetModules();
   const mailEnv = {
@@ -40,6 +43,7 @@ export async function startApp({
   const { EmailOutbox, EMAIL_RETRY_DELAYS } = await import('../../src/email/email-outbox.js');
   const { BREVO_API_URL, RESEND_API_URL } = await import('../../src/email/email.module.js');
   const { LoggingModule, PINO_HTTP_OPTIONS } = await import('../../src/logging/logging.module.js');
+  const { AUTH_REDIS } = await import('../../src/auth/rate-limits.js');
 
   const logs: string[] = [];
   const stream = { write: (line: string) => void logs.push(line) };
@@ -61,6 +65,7 @@ export async function startApp({
     .useValue('http://127.0.0.1:1/v3/smtp/email')
     .overrideProvider(EMAIL_RETRY_DELAYS)
     .useValue([10, 20]);
+  if (redis) builder.overrideProvider(AUTH_REDIS).useValue(redis);
   if (fakePrisma) {
     builder
       .overrideProvider(PrismaService)

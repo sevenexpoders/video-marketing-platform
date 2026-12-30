@@ -176,13 +176,125 @@ platform address to a custom domain: set `API_INTERNAL_URL` to the final address
 ## Supporting services
 
 - **Neon**: a database or branch of its own for this deployment, not the development database (the
-  integration tests clean up the database `apps/api/.env` points at). Apply migrations with
+  integration tests write to and clean up the database they are given; see
+  [Releases with a database migration](#releases-with-a-database-migration)). Apply migrations with
   `prisma migrate deploy`.
 - **Redis**: TLS (`rediss://`), eviction policy `noeviction` (BullMQ needs it), ideally in the same
   region. In production the API refuses sign-ins while Redis is down.
 - **Brevo**: an API key, a verified sender for `MAIL_FROM`, and its Authorized IPs setting must not
   block the API host (hosting platforms have changing addresses). Emails wait in the API's memory;
   a crash loses unsent ones and people ask again.
+
+## Releases with a database migration
+
+Apply the migration **before** the new API goes live: new API code expects the new tables, while
+the running API ignores tables it does not know. Order:
+
+1. Apply the migration to a development database and run the integration tests there (below).
+2. Apply the migration to the production database (below).
+3. Deploy the API (Render), then check `GET /api/health/live`.
+4. Deploy the web app (Vercel).
+
+### Where the commands connect
+
+Variables set in the shell **override** `apps/api/.env` everywhere: in the Prisma CLI
+(`prisma.config.ts`), in the API the tests start (NestJS config), in the test files (dotenv never
+overwrites a variable that is already set) and in the Redis guard of the integration tests. A
+variable you do **not** set falls back to `.env`, which may name production. So set every
+connection in the same PowerShell window, check where each points before running anything, and
+remove them afterwards. Opening a new window (or restarting the VS Code terminal) loses them.
+
+Paste connection strings only at the hidden prompts below, never in git, a chat or a ticket. The
+checks print host and database name only, never a password. On Neon, a branch has its own endpoint
+(the host, `ep-…`, with `-pooler` in the pooled one) but usually the same database name as
+production, so the **host** is what tells them apart.
+
+### 1. Development database and integration tests
+
+**Never run the integration tests against production.** They create, change and delete temporary
+users, sessions, projects and Redis keys. Use a Neon branch made from production (or another
+development database) and a Redis instance that is not production's.
+
+```powershell
+# Production's identifiers (not secrets, from the Neon console and your Redis provider), so the
+# check below can refuse them. The check stops until both are filled in.
+$productionEndpoint = '<production endpoint id, such as ep-name-123456>'
+$productionRedisHost = '<production Redis host>'
+
+function Read-Secret($prompt) {
+  $secure = Read-Host $prompt -AsSecureString
+  [System.Net.NetworkCredential]::new('', $secure).Password
+}
+$env:DATABASE_URL = Read-Secret 'DEVELOPMENT DATABASE_URL (pooled)'
+$env:DIRECT_URL = Read-Secret 'DEVELOPMENT DIRECT_URL (direct)'
+$env:REDIS_URL = Read-Secret 'NON-PRODUCTION REDIS_URL'
+
+# One block: shows where each setting points, refuses production, asks you to confirm, then
+# migrates and tests. Any stop skips everything after it.
+& {
+  if ($productionEndpoint -notmatch '^ep-[a-z0-9-]+$' -or $productionRedisHost -notmatch '^[A-Za-z0-9.-]+$') {
+    throw 'Fill in $productionEndpoint and $productionRedisHost first.'
+  }
+  foreach ($name in 'DATABASE_URL', 'DIRECT_URL', 'REDIS_URL') {
+    $value = [Environment]::GetEnvironmentVariable($name)
+    if (-not $value) { throw "$name is not set in this session." }
+    $uri = [System.Uri]$value
+    '{0,-13} host={1}  database={2}' -f $name, $uri.Host, $uri.AbsolutePath.TrimStart('/')
+    if ($uri.Host.StartsWith($productionEndpoint) -or $uri.Host -eq $productionRedisHost) {
+      throw "$name points at production. Stopped."
+    }
+  }
+  if ((Read-Host 'Are these the DEVELOPMENT database and Redis? Type yes') -ne 'yes') { throw 'Stopped.' }
+  # Expect exactly one pending migration: 20261230120000_add_projects.
+  npm exec -w @vmp/api -- prisma migrate status
+  # Applies pending migrations, nothing else (never resets, never prompts).
+  npm run prisma:migrate:deploy -w @vmp/api
+  npm exec -w @vmp/api -- prisma migrate status
+  # The test configuration turns the integration tests on by itself.
+  npm run test:integration -w @vmp/api
+}
+
+Remove-Item Env:DATABASE_URL, Env:DIRECT_URL, Env:REDIS_URL
+```
+
+All integration tests should pass. They use the Redis key prefix `vmp-test` and fail if any other
+key changed; their temporary users sit under the reserved `vmp-integration-test.invalid` domain and
+are deleted afterwards, together with their sessions and projects.
+
+### 2. Production database
+
+Use a **new** PowerShell window, so no development setting is left over, and run only the
+migration there: no tests. `prisma.config.ts` takes `DIRECT_URL` from the shell before anything in
+`apps/api/.env`.
+
+```powershell
+$productionEndpoint = '<production endpoint id, such as ep-name-123456>'
+$secure = Read-Host 'PRODUCTION DIRECT_URL (direct)' -AsSecureString
+$env:DIRECT_URL = [System.Net.NetworkCredential]::new('', $secure).Password
+Remove-Variable secure
+
+& {
+  if ($productionEndpoint -notmatch '^ep-[a-z0-9-]+$') { throw 'Fill in $productionEndpoint first.' }
+  if (-not $env:DIRECT_URL) { throw 'DIRECT_URL is not set in this session.' }
+  $uri = [System.Uri]$env:DIRECT_URL
+  'DIRECT_URL    host={0}  database={1}' -f $uri.Host, $uri.AbsolutePath.TrimStart('/')
+  if (-not $uri.Host.StartsWith($productionEndpoint) -or $uri.Host -like '*-pooler.*') {
+    throw 'DIRECT_URL is not the direct connection of production. Stopped.'
+  }
+  if ((Read-Host 'Migrate PRODUCTION? Type yes') -ne 'yes') { throw 'Stopped.' }
+  # Expect exactly one pending migration: 20261230120000_add_projects.
+  npm exec -w @vmp/api -- prisma migrate status
+  npm run prisma:migrate:deploy -w @vmp/api
+  npm exec -w @vmp/api -- prisma migrate status
+}
+
+Remove-Item Env:DIRECT_URL
+```
+
+Never use `prisma migrate dev` or `prisma migrate reset` against production. If the API is already
+live and the migration has not
+been applied yet, project pages answer "This page could not be loaded" (a `500` from the API)
+until it is; nothing else is affected.
 
 ## After deploying
 

@@ -42,6 +42,7 @@ model User {
 
   sessions   Session[]
   authTokens AuthToken[]
+  projects   Project[]
 
   @@map("users")
 }
@@ -80,4 +81,23 @@ model AuthToken {
   @@index([userId, type])
   @@index([expiresAt])
   @@map("auth_tokens")
+}
+
+/// A video project. Always belongs to one user, who alone can see or change
+/// it; deleting the user deletes their projects.
+model Project {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  /// Trimmed, 1 to 120 characters. Never blank: enforced by the
+  /// projects_name_not_blank check constraint (added by hand in the migration).
+  name      String   @db.VarChar(120)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  /// Serves "this user's projects, newest first" and its pages, and the
+  /// per-user count.
+  @@index([userId, createdAt, id])
+  @@map("projects")
 }
